@@ -1,2 +1,55 @@
-# Repoboard
-Github Management
+# RepoBoard
+
+GitHub management from the phone — simple, effective.
+
+GitHub's website is a wrapper over GitHub's API, and the wrapper
+is not designed for a phone. RepoBoard skips the wrapper: it
+speaks to the API directly with the user's own personal access
+token, and the whole work of managing a repository stands on one
+direct face.
+
+## What it does
+
+- **Door 1 — Read.** Your repositories in one list, narrowed as
+  you type. Each repo opens to its facts, its files (folders walk
+  down, Back walks up), its last 30 commits, its branches, and
+  its issues. Text files are read on the face; binary files are
+  named for what they are.
+- **Door 2 — Write.** Edit a text file and commit it back, or
+  create a new file in the folder you are browsing. Every write
+  passes a confirm dialog first, and updates carry the file's
+  blob sha — a file changed elsewhere refuses instead of being
+  silently overwritten.
+- **Door 3 — Bytes in and out.** Download any file to the phone's
+  Downloads. Import a file from the phone into a repo as a commit
+  (binary and all, creating or replacing). Export a whole repo
+  as a .zip into Downloads.
+- **Door 4 — New repository.** Create a repo from the desk:
+  name, description, and the private switch. The newborn arrives
+  with a README and a main branch, ready for every door. This
+  repository itself was created by RepoBoard through this door.
+
+## The token
+
+Yours, and only yours. A fine-grained personal access token,
+kept in app-private storage on the phone and spoken only to
+api.github.com. Permissions are raised one at a time, only when
+a door names its need:
+
+- Metadata — read (the baseline)
+- Contents — read and write (Door 2 and Door 3)
+- Issues — read (the Issues door)
+- Administration — read and write (Door 4, creating repos)
+
+## Facts
+
+- Package `com.bainamigo.repoboard`, version 1.4.0
+- Pure Android framework, Java, no third-party libraries
+- Built by hand on the command line (aapt2, javac, d8,
+  zipalign, apksigner) — no IDE, no Gradle
+- minSdk 29, targetSdk 34, about 37 KB
+- Permissions: INTERNET and ACCESS_NETWORK_STATE, nothing else
+- Status: in evaluation on the builder's phone, where it
+  replaced the official GitHub app on 2026-11-27
+
+Developed by Bain Amigo
