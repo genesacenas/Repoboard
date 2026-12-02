@@ -16,11 +16,13 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Build
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           chmod +x build-fleet.sh
           ./build-fleet.sh
           mkdir -p out
-          find . -name "*.apk" -not -path "./out/*" -exec cp {} out/ \;
+          find . -name "repoboard.apk" -not -path "./out/*" -exec cp {} out/ \;
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*.apk

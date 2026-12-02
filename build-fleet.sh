@@ -13,6 +13,7 @@ export PATH="$HOME/workspace/tooling/jdk-17.0.20.1+1/bin:$PATH"
 export LANG=C.UTF-8
 export _JAVA_OPTIONS=-Xmx1400m
 
+if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > debug.keystore; fi
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
 
 rm -rf build gen
