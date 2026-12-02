@@ -23,6 +23,8 @@ jobs:
           ./build-fleet.sh
           mkdir -p out
           find . -name "repoboard.apk" -not -path "./out/*" -exec cp {} out/ \;
+      - name: Rename APK
+        run: mv out/repoboard.apk out/repoboard-${{ github.ref_name }}.apk
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*.apk
