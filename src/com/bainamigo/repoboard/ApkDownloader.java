@@ -60,17 +60,28 @@ public class ApkDownloader {
                 try {
                     status(cb, "Looking for the newest build...");
                     String json = getText(API + "/repos/" + owner + "/" + repo
-                            + "/actions/artifacts?per_page=20" + (artifactName == null ? "" : "&name=" + artifactName), true);
+                            + "/actions/artifacts?per_page=20"
+                            + (artifactName == null ? "" : "&name=" + artifactName), true);
                     JSONArray list = new JSONObject(json).getJSONArray("artifacts");
                     String zipUrl = null;
+                    String sha = "";
                     for (int i = 0; i < list.length(); i++) {
                         JSONObject a = list.getJSONObject(i);
                         if (!a.optBoolean("expired", false)) {
                             zipUrl = a.getString("archive_download_url");
+                            JSONObject wr = a.optJSONObject("workflow_run");
+                            if (wr != null) sha = wr.optString("head_sha", "");
                             break;
                         }
                     }
                     if (zipUrl == null) throw new Exception("No unexpired artifact named " + artifactName);
+
+                    // latest release tag, used only for the file name
+                    String tag = "";
+                    try {
+                        tag = new JSONObject(getText(API + "/repos/" + owner + "/" + repo
+                                + "/releases/latest", true)).optString("tag_name", "");
+                    } catch (Exception ignore) { }
 
                     status(cb, "Downloading build...");
                     InputStream in = openFollow(zipUrl, "application/vnd.github+json", true);
@@ -81,7 +92,7 @@ public class ApkDownloader {
                         while ((e = zin.getNextEntry()) != null) {
                             String n = e.getName();
                             if (!e.isDirectory() && n.endsWith(".apk")) {
-                                saved = saveApk(n.substring(n.lastIndexOf('/') + 1), zin);
+                                saved = saveApk(tagged(n.substring(n.lastIndexOf('/') + 1), tag, sha), zin);
                                 break;
                             }
                         }
@@ -144,6 +155,15 @@ public class ApkDownloader {
         i.setDataAndType(apk, APK_MIME);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         act.startActivity(i);
+    }
+
+    /** repoboard.apk + v1.6.1 + 9ef8879abc... -> repoboard-v1.6.1-9ef8879.apk */
+    private String tagged(String fileName, String tag, String sha) {
+        String base = fileName.endsWith(".apk")
+                ? fileName.substring(0, fileName.length() - 4) : fileName;
+        if (tag != null && tag.length() > 0) base += "-" + tag;
+        if (sha != null && sha.length() >= 7) base += "-" + sha.substring(0, 7);
+        return base + ".apk";
     }
 
     // ---------- HTTP ----------
