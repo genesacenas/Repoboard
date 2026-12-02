@@ -198,13 +198,34 @@ public class RepoActivity extends Activity {
                 : fullName;
         new Thread(() -> {
             try {
+// The export carries the repo's latest tag, in
+                // the snapshot and in the filename, so a zip in
+                // Downloads names its own version. No tags: the
+                // plain export of the default branch, as before.
+                String tag = "";
+                try {
+                    JSONArray tags = new JSONArray(Api.get(this,
+                            "/repos/" + fullName
+                                    + "/tags?per_page=1"));
+                    if (tags.length() > 0) {
+                        tag = tags.getJSONObject(0)
+                                .optString("name", "");
+                    }
+                } catch (Exception ignored) {
+                }
+                final String ref = tag;
+                final String fileName = ref.isEmpty()
+                        ? repo + ".zip"
+                        : repo + "-" + ref + ".zip";
                 long n = Api.download(this, Api.BASE + "/repos/"
-                        + fullName + "/zipball", true,
-                        repo + ".zip");
+                        + fullName + "/zipball"
+                        + (ref.isEmpty() ? "" : "/" + ref), true,
+                        fileName);
                 final long size = n;
-                runOnUiThread(() -> witness("exported — " + repo
-                        + ".zip · " + (size / 1024) + " KB"
-                        + " → Downloads"));
+                runOnUiThread(() -> witness("exported — " + fileName
+                        + " · " + (size / 1024) + " KB"
+                        + " → Downloads"
+                        + (ref.isEmpty() ? " · (no tags)" : "")));
             } catch (Exception e) {
                 final String msg = e.getMessage();
                 runOnUiThread(() -> witness("export refused: "
