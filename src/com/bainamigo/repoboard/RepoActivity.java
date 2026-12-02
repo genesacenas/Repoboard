@@ -97,6 +97,10 @@ public class RepoActivity extends Activity {
         exportBtn.setText("Export repo (.zip)");
         exportBtn.setOnClickListener(v -> doExport());
         root.addView(exportBtn);
+        Button apkBtn = new Button(this);
+        apkBtn.setText("Download APK");
+        apkBtn.setOnClickListener(v -> doDownloadApk());
+        root.addView(apkBtn);
 
         ScrollView scroll = new ScrollView(this);
         contentBox = new LinearLayout(this);
@@ -189,6 +193,25 @@ public class RepoActivity extends Activity {
                         + msg));
             }
         }).start();
+    }
+
+    private void doDownloadApk() {
+        final String owner = fullName.contains("/") ? fullName.substring(0, fullName.indexOf('/')) : fullName;
+        final String repo = fullName.contains("/") ? fullName.substring(fullName.indexOf('/') + 1) : fullName;
+        final ApkDownloader d = new ApkDownloader(this, Api.token(this));
+        witness("looking for the newest build…");
+        d.downloadLatestArtifact(owner, repo, null, new ApkDownloader.Callback() {
+            public void onStatus(String m) { witness(m); }
+            public void onDone(android.net.Uri apk) { witness("downloaded, opening installer"); d.install(apk); }
+            public void onError(String m) {
+                witness("no build artifact (" + m + "), trying latest release…");
+                d.downloadLatestRelease(owner, repo, new ApkDownloader.Callback() {
+                    public void onStatus(String s) { witness(s); }
+                    public void onDone(android.net.Uri apk) { witness("downloaded, opening installer"); d.install(apk); }
+                    public void onError(String e) { witness("download failed: " + e); }
+                });
+            }
+        });
     }
 
     private void doExport() {

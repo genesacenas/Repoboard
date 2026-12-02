@@ -60,7 +60,7 @@ public class ApkDownloader {
                 try {
                     status(cb, "Looking for the newest build...");
                     String json = getText(API + "/repos/" + owner + "/" + repo
-                            + "/actions/artifacts?per_page=20&name=" + artifactName, true);
+                            + "/actions/artifacts?per_page=20" + (artifactName == null ? "" : "&name=" + artifactName), true);
                     JSONArray list = new JSONObject(json).getJSONArray("artifacts");
                     String zipUrl = null;
                     for (int i = 0; i < list.length(); i++) {
