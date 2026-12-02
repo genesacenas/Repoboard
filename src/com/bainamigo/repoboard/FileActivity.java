@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -17,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import android.webkit.MimeTypeMap;
@@ -223,6 +226,7 @@ public class FileActivity extends Activity {
                                 + " about a megabyte; this one stands"
                                 + " outside that door.",
                         13, false, Ui.SUB));
+                if (isImageName(name)) addViewPhotoButton(name, dlUrl);
                 addDownloadButton(name, dlUrl);
                 if (isZipName(name)) addExtractButton(name, dlUrl);
                 witness("file named, not read — outside Door 1");
@@ -242,6 +246,13 @@ public class FileActivity extends Activity {
                 return;
             }
             String kind = binaryKind(raw);
+            if ("a PNG image".equals(kind)
+                    || "a JPEG image".equals(kind)
+                    || "a GIF image".equals(kind)) {
+                showImageBytes(name, raw);
+                addDownloadButton(name, dlUrl);
+                return;
+            }
             if (kind != null) {
                 contentBox.addView(Ui.text(this,
                         name + " — " + kind + ", "
@@ -289,6 +300,99 @@ public class FileActivity extends Activity {
             contentBox.addView(row);
             witness("reading " + name + " — " + humanSize(size));
         });
+    }
+
+    // Image door: a photo in a repo is viewed as it is, on
+    // this face — decoded from the bytes already in hand,
+    // or fetched down the download road when the file
+    // stands above the read gate.
+    private static boolean isImageName(String name) {
+        String n = name.toLowerCase(Locale.US);
+        return n.endsWith(".jpg") || n.endsWith(".jpeg")
+                || n.endsWith(".png") || n.endsWith(".gif")
+                || n.endsWith(".webp") || n.endsWith(".bmp");
+    }
+
+    private static Bitmap decodeSampled(byte[] raw) {
+        BitmapFactory.Options b = new BitmapFactory.Options();
+        b.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(raw, 0, raw.length, b);
+        int s = 1;
+        while (b.outWidth / s > 2048 || b.outHeight / s > 2048) s *= 2;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = s;
+        return BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
+    }
+
+    private static Bitmap decodeSampled(File f) {
+        BitmapFactory.Options b = new BitmapFactory.Options();
+        b.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), b);
+        int s = 1;
+        while (b.outWidth / s > 2048 || b.outHeight / s > 2048) s *= 2;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = s;
+        return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+    }
+
+    private void showImageBitmap(String name, Bitmap bmp) {
+        if (bmp == null) {
+            contentBox.addView(Ui.text(this,
+                    name + " could not be rendered as a photo.",
+                    13, false, Ui.SUB));
+            witness(name + " — render failed");
+            return;
+        }
+        contentBox.addView(Ui.text(this,
+                name + " — " + bmp.getWidth() + " × "
+                        + bmp.getHeight(),
+                13, false, Ui.SUB));
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(bmp);
+        iv.setAdjustViewBounds(true);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        contentBox.addView(iv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        witness("viewing " + name + " as it is");
+    }
+
+    private void showImageBytes(final String name, byte[] raw) {
+        showImageBitmap(name, decodeSampled(raw));
+    }
+
+    private void addViewPhotoButton(final String name,
+            final String dlUrl) {
+        Button vBtn = new Button(this);
+        vBtn.setText("View photo");
+        vBtn.setOnClickListener(v -> viewPhoto(name, dlUrl));
+        contentBox.addView(vBtn);
+    }
+
+    private void viewPhoto(final String name, final String dlUrl) {
+        if (dlUrl == null || dlUrl.isEmpty()
+                || "null".equals(dlUrl)) {
+            witness("GitHub gave no download road for " + name);
+            return;
+        }
+        witness("fetching " + name + "…");
+        new Thread(() -> {
+            try {
+                File stage = new File(getCacheDir(),
+                        "view-" + name);
+                Api.downloadToFile(this, dlUrl, stage);
+                final Bitmap bmp = decodeSampled(stage);
+                runOnUiThread(() -> {
+                    contentBox.removeAllViews();
+                    showImageBitmap(name, bmp);
+                    addDownloadButton(name, dlUrl);
+                });
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                runOnUiThread(() -> witness("view refused: "
+                        + msg));
+            }
+        }).start();
     }
 
     private void addDownloadButton(final String name,
