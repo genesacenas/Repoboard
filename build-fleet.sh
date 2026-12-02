@@ -13,7 +13,7 @@ export PATH="$HOME/workspace/tooling/jdk-17.0.20.1+1/bin:$PATH"
 export LANG=C.UTF-8
 export _JAVA_OPTIONS=-Xmx1400m
 
-[ -f debug.keystore ] || cp "$HOME/workspace/bmi-app/build-manual/debug.keystore" debug.keystore
+[ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
 
 rm -rf build gen
 mkdir -p build/classes build/dex gen
