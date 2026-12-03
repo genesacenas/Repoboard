@@ -7,17 +7,26 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.Base64;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -41,6 +50,8 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Browses one path of a repository. The API answers a
  *  directory with a list and a file with its base64 body; this
@@ -278,13 +289,7 @@ public class FileActivity extends Activity {
             fileSha = sha;
             fileText = decoded;
             fileName = name;
-            TextView body = new TextView(this);
-            body.setText(decoded);
-            body.setTextSize(12);
-            body.setTextColor(Ui.INK);
-            body.setTypeface(Typeface.MONOSPACE);
-            body.setTextIsSelectable(true);
-            contentBox.addView(body);
+            contentBox.addView(codeFace(decoded, name));
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             Button editBtn = new Button(this);
@@ -800,12 +805,190 @@ public class FileActivity extends Activity {
         return et;
     }
 
+
+    // The code face, shared by the reader and the editor: a
+    // line-number gutter at the left and text that never wraps
+    // — long lines run whole and scroll sideways, the way a
+    // programming editor holds code. Gutter and text share
+    // size and typeface, so their lines stand level.
+    private static final int CODE_STRING = Color.rgb(191, 87, 0);
+    private static final int CODE_COMMENT = Color.rgb(117, 117, 117);
+    private static final int CODE_ATTR = Color.rgb(21, 101, 192);
+    private static final int CODE_NUMBER = Color.rgb(123, 31, 162);
+    private static final int CODE_GUTTER_BG = Color.rgb(238, 238, 238);
+
+    private String lineNumbers(int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 1; i <= count; i++) {
+            if (i > 1) sb.append('\n');
+            sb.append(i);
+        }
+        return sb.toString();
+    }
+
+    private TextView gutterFor(String text) {
+        TextView g = new TextView(this);
+        int lines = text.isEmpty() ? 1
+                : text.split("\n", -1).length;
+        g.setText(lineNumbers(lines));
+        g.setTextSize(12);
+        g.setTypeface(Typeface.MONOSPACE);
+        g.setTextColor(Ui.SUB);
+        g.setGravity(Gravity.RIGHT);
+        g.setBackgroundColor(CODE_GUTTER_BG);
+        int pad = Ui.dp(this, 8);
+        g.setPadding(pad, pad, pad, pad);
+        return g;
+    }
+
+    private HorizontalScrollView codeShell(View gutter, View body) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(gutter);
+        row.addView(body);
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.addView(row);
+        return hsv;
+    }
+
+    private View codeFace(String text, String name) {
+        TextView body = new TextView(this);
+        body.setText(highlightCode(text, name));
+        body.setTextSize(12);
+        body.setTextColor(Ui.INK);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setHorizontallyScrolling(true);
+        body.setTextIsSelectable(true);
+        int pad = Ui.dp(this, 8);
+        body.setPadding(pad, pad, pad, pad);
+        return codeShell(gutterFor(text), body);
+    }
+
+    private View codeEditor(final EditText bodyEt) {
+        bodyEt.setHorizontallyScrolling(true);
+        bodyEt.setBackground(null);
+        int pad = Ui.dp(this, 8);
+        bodyEt.setPadding(pad, pad, pad, pad);
+        final TextView gutter = gutterFor(bodyEt.getText().toString());
+        bodyEt.addTextChangedListener(new TextWatcher() {
+            private int last = -1;
+            public void beforeTextChanged(CharSequence s, int a,
+                    int b, int c) { }
+            public void onTextChanged(CharSequence s, int a,
+                    int b, int c) { }
+            public void afterTextChanged(Editable s) {
+                int lines = s.toString().split("\n", -1).length;
+                if (lines != last) {
+                    last = lines;
+                    gutter.setText(lineNumbers(lines));
+                }
+            }
+        });
+        return codeShell(gutter, bodyEt);
+    }
+
+    // Light syntax coloring for the reader, by file kind.
+    // Comments and strings are protected first — nothing
+    // inside them takes another color. Any failure falls
+    // back to the plain text: coloring is a courtesy,
+    // never a gate.
+    private CharSequence highlightCode(String text, String name) {
+        if (text == null || text.length() > 262144) return text;
+        String n = name.toLowerCase(Locale.US);
+        int kind = n.endsWith(".xml") || n.endsWith(".html")
+                || n.endsWith(".htm") ? 1
+                : n.endsWith(".java") ? 2
+                : n.endsWith(".sh") ? 3 : 0;
+        if (kind == 0) return text;
+        try {
+            SpannableStringBuilder sb =
+                    new SpannableStringBuilder(text);
+            List<int[]> solid = new ArrayList<int[]>();
+            if (kind == 1) {
+                paint(sb, "<!--[\\s\\S]*?-->", CODE_COMMENT,
+                        false, true, null, solid);
+                paint(sb, "\"[^\"\n]*\"", CODE_STRING,
+                        false, false, null, solid);
+                paint(sb, "[A-Za-z_][\\w.:-]*(?==)", CODE_ATTR,
+                        false, false, solid, null);
+                paint(sb, "</?[A-Za-z][\\w.:-]*", Ui.TEAL,
+                        true, false, solid, null);
+                paint(sb, "\\?>|/>|>", Ui.TEAL,
+                        true, false, solid, null);
+            } else if (kind == 2) {
+                paint(sb, "/\\*[\\s\\S]*?\\*/", CODE_COMMENT,
+                        false, true, null, solid);
+                paint(sb, "//[^\n]*", CODE_COMMENT,
+                        false, true, null, solid);
+                paint(sb, "\"[^\"\n]*\"", CODE_STRING,
+                        false, false, null, solid);
+                paint(sb, "'[^'\n]*'", CODE_STRING,
+                        false, false, null, solid);
+                paint(sb, "@[A-Za-z]\\w*", CODE_ATTR,
+                        false, false, solid, null);
+                paint(sb, "\\b(package|import|public|private|"
+                        + "protected|class|interface|enum|extends|"
+                        + "implements|static|final|abstract|void|"
+                        + "int|long|boolean|byte|short|char|float|"
+                        + "double|new|return|if|else|for|while|do|"
+                        + "switch|case|default|break|continue|try|"
+                        + "catch|finally|throw|throws|this|super|"
+                        + "null|true|false|instanceof|synchronized|"
+                        + "volatile|transient|native)\\b", Ui.TEAL,
+                        true, false, solid, null);
+                paint(sb, "\\b\\d[\\d_]*(\\.[\\d_]+)?[lLfFdD]?\\b",
+                        CODE_NUMBER, false, false, solid, null);
+            } else {
+                paint(sb, "\"[^\"\n]*\"", CODE_STRING,
+                        false, false, null, solid);
+                paint(sb, "'[^'\n]*'", CODE_STRING,
+                        false, false, null, solid);
+                paint(sb, "#[^\n]*", CODE_COMMENT,
+                        false, true, solid, null);
+            }
+            return sb;
+        } catch (Exception e) {
+            return text;
+        }
+    }
+
+    // Paints one pattern's matches. A match starting inside
+    // a skipped range is left alone; painted ranges can be
+    // collected so later patterns skip them.
+    private void paint(SpannableStringBuilder sb, String regex,
+            int color, boolean bold, boolean italic,
+            List<int[]> skip, List<int[]> collect) {
+        Matcher m = Pattern.compile(regex).matcher(sb);
+        while (m.find()) {
+            if (skip != null && inside(skip, m.start())) continue;
+            sb.setSpan(new ForegroundColorSpan(color), m.start(),
+                    m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (bold || italic) {
+                sb.setSpan(new StyleSpan(bold && italic
+                        ? Typeface.BOLD_ITALIC
+                        : bold ? Typeface.BOLD : Typeface.ITALIC),
+                        m.start(), m.end(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (collect != null) {
+                collect.add(new int[]{m.start(), m.end()});
+            }
+        }
+    }
+
+    private boolean inside(List<int[]> ranges, int pos) {
+        for (int[] r : ranges) {
+            if (pos >= r[0] && pos < r[1]) return true;
+        }
+        return false;
+    }
+
     private void openEditor() {
         contentBox.removeAllViews();
         contentBox.addView(Ui.text(this, "Editing " + path,
                 13, true, Ui.INK));
         final EditText bodyEt = editorField(fileText, true);
-        contentBox.addView(bodyEt);
+        contentBox.addView(codeEditor(bodyEt));
         contentBox.addView(Ui.text(this, "Commit message",
                 12, false, Ui.SUB));
         final EditText msgEt = editorField(
@@ -843,7 +1026,7 @@ public class FileActivity extends Activity {
         contentBox.addView(Ui.text(this, "Content",
                 12, false, Ui.SUB));
         final EditText bodyEt = editorField("", true);
-        contentBox.addView(bodyEt);
+        contentBox.addView(codeEditor(bodyEt));
         contentBox.addView(Ui.text(this, "Commit message",
                 12, false, Ui.SUB));
         final EditText msgEt = editorField("", false);
