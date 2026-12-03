@@ -1,6 +1,7 @@
 package com.bainamigo.repoboard;
 
 import android.app.Activity;
+import android.graphics.Color;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
@@ -25,6 +26,7 @@ public class RepoActivity extends Activity {
     private String fullName;
     private TextView factsView;
     private TextView witnessView;
+    private TextView buildView;
     private LinearLayout contentBox;
 
     @Override
@@ -34,6 +36,7 @@ public class RepoActivity extends Activity {
         if (fullName == null) fullName = "";
         buildUi();
         loadFacts();
+        loadBuildStatus();
     }
 
     private void buildUi() {
@@ -49,6 +52,9 @@ public class RepoActivity extends Activity {
         witnessView = Ui.text(this, "Repo: standing by", 12, false,
                 Ui.SUB);
         root.addView(witnessView);
+        buildView = Ui.text(this, "Last build: asking...", 13, true,
+                Ui.SUB);
+        root.addView(buildView);
 
         LinearLayout doors = new LinearLayout(this);
         doors.setOrientation(LinearLayout.HORIZONTAL);
@@ -147,6 +153,68 @@ public class RepoActivity extends Activity {
                 final String msg = e.getMessage();
                 runOnUiThread(() -> witness("GitHub refused: "
                         + msg));
+            }
+        }).start();
+    }
+
+    // The last build's verdict, read from the Actions runs:
+    // success, failure, still running, or none on record -
+    // stated on the face, in color, so no door has to be
+    // opened to learn whether the repo's pipeline is green.
+    private void loadBuildStatus() {
+        new Thread(() -> {
+            try {
+                JSONObject o = new JSONObject(Api.get(this,
+                        "/repos/" + fullName
+                                + "/actions/runs?per_page=1"));
+                JSONArray runs = o.optJSONArray("workflow_runs");
+                if (o.optInt("total_count", 0) == 0
+                        || runs == null || runs.length() == 0) {
+                    runOnUiThread(() -> {
+                        buildView.setText(
+                                "Last build: none on record");
+                        buildView.setTextColor(Ui.SUB);
+                    });
+                    return;
+                }
+                JSONObject r = runs.getJSONObject(0);
+                String status = r.optString("status", "");
+                String verdict = r.optString("conclusion", "");
+                String name = r.optString("name", "");
+                int num = r.optInt("run_number", 0);
+                String when = Ui.day(r.optString("updated_at", ""));
+                final String line;
+                final int color;
+                if (!"completed".equals(status)) {
+                    line = "Last build: ... RUNNING - " + name
+                            + " #" + num + " - " + when;
+                    color = Color.rgb(191, 87, 0);
+                } else if ("success".equals(verdict)) {
+                    line = "Last build: \u2713 SUCCESS - " + name
+                            + " #" + num + " - " + when;
+                    color = Color.rgb(27, 94, 32);
+                } else if ("failure".equals(verdict)) {
+                    line = "Last build: \u2717 FAILED - " + name
+                            + " #" + num + " - " + when;
+                    color = Color.rgb(183, 28, 28);
+                } else {
+                    line = "Last build: "
+                            + verdict.toUpperCase(Locale.US)
+                            + " - " + name + " #" + num
+                            + " - " + when;
+                    color = Ui.SUB;
+                }
+                runOnUiThread(() -> {
+                    buildView.setText(line);
+                    buildView.setTextColor(color);
+                });
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                runOnUiThread(() -> {
+                    buildView.setText("Last build: not readable - "
+                            + msg);
+                    buildView.setTextColor(Ui.SUB);
+                });
             }
         }).start();
     }
