@@ -13,6 +13,7 @@ import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /** One repository's face: its facts on top, then four doors —
@@ -199,19 +200,83 @@ public class RepoActivity extends Activity {
         final String owner = fullName.contains("/") ? fullName.substring(0, fullName.indexOf('/')) : fullName;
         final String repo = fullName.contains("/") ? fullName.substring(fullName.indexOf('/') + 1) : fullName;
         final ApkDownloader d = new ApkDownloader(this, Api.token(this));
-        witness("looking for the newest build…");
-        d.downloadLatestArtifact(owner, repo, null, new ApkDownloader.Callback() {
-            public void onStatus(String m) { witness(m); }
-            public void onDone(android.net.Uri apk) { witness("downloaded, opening installer"); d.install(apk); }
+        witness("asking for the build shelf…");
+        d.listArtifacts(owner, repo, new ApkDownloader.ListCallback() {
+            public void onArtifacts(List<ApkDownloader.Artifact> list) {
+                showArtifactShelf(owner, repo, d, list);
+            }
             public void onError(String m) {
-                witness("no build artifact (" + m + "), trying latest release…");
-                d.downloadLatestRelease(owner, repo, new ApkDownloader.Callback() {
-                    public void onStatus(String s) { witness(s); }
-                    public void onDone(android.net.Uri apk) { witness("downloaded, opening installer"); d.install(apk); }
-                    public void onError(String e) { witness("download failed: " + e); }
-                });
+                witness("no artifact shelf (" + m + "), trying latest release…");
+                releaseChain(owner, repo, d);
             }
         });
+    }
+
+    // The pick-a-build shelf: every artifact GitHub holds
+    // for this repo, newest first. A tap downloads that
+    // build — no longer only the newest. Expired builds
+    // are named as expired where the tap lands. The
+    // latest release stands at the foot of the shelf.
+    private void showArtifactShelf(final String owner,
+            final String repo, final ApkDownloader d,
+            List<ApkDownloader.Artifact> list) {
+        contentBox.removeAllViews();
+        if (list.isEmpty()) {
+            contentBox.addView(Ui.text(this,
+                    "No build artifacts on the shelf.",
+                    13, false, Ui.SUB));
+            witness("shelf empty — the release stands below");
+        } else {
+            contentBox.addView(Ui.text(this,
+                    "Build artifacts — newest first. Tap one"
+                            + " to download that build.",
+                    13, false, Ui.SUB));
+            contentBox.addView(Ui.divider(this));
+            for (final ApkDownloader.Artifact a : list) {
+                String sub = Ui.day(a.createdAt)
+                        + " · " + (a.sizeBytes / 1024) + " KB"
+                        + (a.sha.length() >= 7
+                                ? " · " + a.sha.substring(0, 7) : "")
+                        + (a.expired ? " · EXPIRED" : "");
+                contentBox.addView(Ui.row(this, a.name, sub,
+                        v -> {
+                            if (a.expired) {
+                                witness(a.name + " has expired"
+                                        + " — GitHub keeps builds"
+                                        + " about 90 days");
+                                return;
+                            }
+                            witness("fetching " + a.name + "…");
+                            d.downloadArtifact(owner, repo, a,
+                                    apkCallbacks(d));
+                        }));
+                contentBox.addView(Ui.divider(this));
+            }
+            witness("shelf in — " + list.size() + " builds");
+        }
+        contentBox.addView(Ui.row(this, "Latest release APK",
+                "the newest tagged release instead",
+                v -> releaseChain(owner, repo, d)));
+        contentBox.addView(Ui.divider(this));
+    }
+
+    private ApkDownloader.Callback apkCallbacks(
+            final ApkDownloader d) {
+        return new ApkDownloader.Callback() {
+            public void onStatus(String m) { witness(m); }
+            public void onDone(android.net.Uri apk) {
+                witness("downloaded, opening installer");
+                d.install(apk);
+            }
+            public void onError(String e) {
+                witness("download failed: " + e);
+            }
+        };
+    }
+
+    private void releaseChain(final String owner,
+            final String repo, final ApkDownloader d) {
+        d.downloadLatestRelease(owner, repo, apkCallbacks(d));
     }
 
     private void doExport() {

@@ -18,6 +18,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -36,6 +38,22 @@ public class ApkDownloader {
         void onStatus(String message);   // runs on the main thread
         void onDone(Uri apk);            // runs on the main thread
         void onError(String message);    // runs on the main thread
+    }
+
+    public interface ListCallback {
+        void onArtifacts(List<Artifact> artifacts);   // main thread
+        void onError(String message);                 // main thread
+    }
+
+    /** One build artifact on the shelf, as GitHub lists it. */
+    public static class Artifact {
+        public long id;
+        public String name = "";
+        public long sizeBytes;
+        public String createdAt = "";
+        public boolean expired;
+        public String zipUrl = "";
+        public String sha = "";
     }
 
     private static final String API = "https://api.github.com";
@@ -93,6 +111,79 @@ public class ApkDownloader {
                             String n = e.getName();
                             if (!e.isDirectory() && n.endsWith(".apk")) {
                                 saved = saveApk(tagged(n.substring(n.lastIndexOf('/') + 1), tag, sha), zin);
+                                break;
+                            }
+                        }
+                    } finally {
+                        in.close();
+                    }
+                    if (saved == null) throw new Exception("No .apk inside the artifact");
+                    done(cb, saved);
+                } catch (Exception ex) {
+                    error(cb, ex.getMessage());
+                }
+            }
+        }).start();
+    }
+
+    /** The repo's build artifacts, newest first — the shelf to pick from. */
+    public void listArtifacts(final String owner, final String repo,
+                              final ListCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    String json = getText(API + "/repos/" + owner + "/" + repo
+                            + "/actions/artifacts?per_page=30", true);
+                    JSONArray list = new JSONObject(json).getJSONArray("artifacts");
+                    final List<Artifact> out = new ArrayList<Artifact>();
+                    for (int i = 0; i < list.length(); i++) {
+                        JSONObject a = list.getJSONObject(i);
+                        Artifact t = new Artifact();
+                        t.id = a.optLong("id", 0);
+                        t.name = a.optString("name", "");
+                        t.sizeBytes = a.optLong("size_in_bytes", 0);
+                        t.createdAt = a.optString("created_at", "");
+                        t.expired = a.optBoolean("expired", false);
+                        t.zipUrl = a.optString("archive_download_url", "");
+                        JSONObject wr = a.optJSONObject("workflow_run");
+                        if (wr != null) t.sha = wr.optString("head_sha", "");
+                        out.add(t);
+                    }
+                    ui.post(new Runnable() { @Override public void run() { cb.onArtifacts(out); } });
+                } catch (Exception ex) {
+                    final String m = ex.getMessage();
+                    ui.post(new Runnable() { @Override public void run() { cb.onError(m == null ? "Artifact list failed" : m); } });
+                }
+            }
+        }).start();
+    }
+
+    /** Downloads one chosen artifact and saves the APK inside it. */
+    public void downloadArtifact(final String owner, final String repo,
+                                 final Artifact art, final Callback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (art.expired) throw new Exception("That artifact has expired");
+                    if (art.zipUrl == null || art.zipUrl.length() == 0)
+                        throw new Exception("GitHub gave no download road for this artifact");
+                    // latest release tag, used only for the file name
+                    String tag = "";
+                    try {
+                        tag = new JSONObject(getText(API + "/repos/" + owner + "/" + repo
+                                + "/releases/latest", true)).optString("tag_name", "");
+                    } catch (Exception ignore) { }
+
+                    status(cb, "Downloading " + art.name + "...");
+                    InputStream in = openFollow(art.zipUrl, "application/vnd.github+json", true);
+                    Uri saved = null;
+                    try {
+                        ZipInputStream zin = new ZipInputStream(in);
+                        ZipEntry e;
+                        while ((e = zin.getNextEntry()) != null) {
+                            String n = e.getName();
+                            if (!e.isDirectory() && n.endsWith(".apk")) {
+                                saved = saveApk(tagged(n.substring(n.lastIndexOf('/') + 1), tag, art.sha), zin);
                                 break;
                             }
                         }
