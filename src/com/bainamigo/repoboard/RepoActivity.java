@@ -6,9 +6,16 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -18,6 +25,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -318,10 +326,10 @@ public class RepoActivity extends Activity {
     // their camera reads it and opens the link. Always dark on
     // white with the quiet border the scanner needs, whatever the
     // app's theme.
-    private void showQr(String title, String link) {
+    private void showQr(final String title, final String link) {
         final Bitmap bmp;
         try {
-            bmp = qrBitmap(link);
+            bmp = qrBitmap(link, 720);
         } catch (Exception e) {
             witness("this link is too long for a QR code");
             return;
@@ -344,7 +352,11 @@ public class RepoActivity extends Activity {
         Theme.dialog(this)
                 .setTitle(title)
                 .setView(box)
-                .setPositiveButton("Close", null)
+                .setPositiveButton("Save",
+                        (d, w) -> saveQr(title, link, false))
+                .setNeutralButton("Share image",
+                        (d, w) -> saveQr(title, link, true))
+                .setNegativeButton("Close", null)
                 .show();
         witness("QR code shown \u2014 let the other phone's camera"
                 + " read it"
@@ -352,11 +364,72 @@ public class RepoActivity extends Activity {
                         + " access can open it)" : ""));
     }
 
-    private Bitmap qrBitmap(String text) {
+    // Saves the QR as a PNG in Pictures/RepoBoard (no permission
+    // needed on this Android), then optionally hands that image to
+    // the share sheet \u2014 Messenger and Gmail take pictures even
+    // though they refuse APKs. The same code saved again replaces
+    // its file instead of piling up copies.
+    private void saveQr(String title, String link, boolean share) {
+        try {
+            Bitmap big = qrBitmap(link, 1000);
+            String name = "QR-" + title.replaceAll("[^A-Za-z0-9.]+", "-")
+                    .replaceAll("^-+|-+$", "") + ".png";
+            String rel = Environment.DIRECTORY_PICTURES + "/RepoBoard";
+            ContentResolver cr = getContentResolver();
+            Uri uri = null;
+            Cursor c = cr.query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Images.Media._ID},
+                    MediaStore.Images.Media.DISPLAY_NAME + "=? AND "
+                            + MediaStore.Images.Media.RELATIVE_PATH
+                            + " LIKE ?",
+                    new String[]{name, rel + "%"}, null);
+            try {
+                if (c != null && c.moveToFirst()) {
+                    uri = ContentUris.withAppendedId(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            c.getLong(0));
+                }
+            } finally {
+                if (c != null) c.close();
+            }
+            if (uri == null) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, rel);
+                uri = cr.insert(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            }
+            if (uri == null) {
+                throw new Exception("could not create the image");
+            }
+            OutputStream out = cr.openOutputStream(uri, "wt");
+            try {
+                big.compress(Bitmap.CompressFormat.PNG, 100, out);
+            } finally {
+                out.close();
+            }
+            witness("QR saved \u2014 " + rel + "/" + name);
+            if (share) {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("image/png");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_TEXT, link);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(send,
+                        "Share QR image"));
+            }
+        } catch (Exception e) {
+            witness("could not save the QR: " + e.getMessage());
+        }
+    }
+
+    private Bitmap qrBitmap(String text, int target) {
         QrCode qr = QrCode.encode(text);
         int quiet = 4;
         int n = qr.size + 2 * quiet;
-        int scale = Math.max(1, 720 / n);
+        int scale = Math.max(1, target / n);
         int px = n * scale;
         int[] pix = new int[px * px];
         for (int y = 0; y < px; y++) {
