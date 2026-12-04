@@ -24,11 +24,14 @@ mkdir -p build/classes build/dex gen
   --min-sdk-version 29 --target-sdk-version 34 \
   --version-code 12 --version-name 1.5.0 --java gen build/res.zip
 
-javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d build/classes \
+LIBS="libs/commonmark.jar:libs/commonmark-ext-gfm-tables.jar:libs/commonmark-ext-gfm-strikethrough.jar"
+javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR:$LIBS" -d build/classes \
   $(find src gen -name '*.java')
 
 "$BT/d8" --min-api 29 --output build/dex --lib "$JAR" \
-  $(find build/classes -name '*.class')
+  $(find build/classes -name '*.class') \
+  libs/commonmark.jar libs/commonmark-ext-gfm-tables.jar \
+  libs/commonmark-ext-gfm-strikethrough.jar
 
 cp build/base.apk build/app.apk
 (cd build/dex && zip -q ../app.apk *.dex)
