@@ -573,13 +573,23 @@ public class FileActivity extends Activity {
                 final String note = how;
                 runOnUiThread(() -> {
                     rBtn.setEnabled(true);
-                    if (rendered || isFinishing()) return;
+                    // A render that lands after another file
+                    // has opened belongs to a face that is
+                    // gone; never install it over the new one.
+                    if (rendered || isFinishing()
+                            || !name.equals(fileName)) return;
                     renderView = makeRenderView(fDirRaw, page, night);
                     swapToRender(rawFace, rBtn, name, note);
                 });
             }).start();
         });
         contentBox.addView(rBtn);
+        // One step, not two: a markup file opens dressed.
+        // The button now only carries the way back to raw,
+        // and tapping Render again re-shows the same page.
+        rBtn.post(() -> {
+            if (!isFinishing()) rBtn.performClick();
+        });
     }
 
     private void swapToRender(View rawFace, Button rBtn, String name,
