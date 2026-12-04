@@ -2,6 +2,9 @@ package com.bainamigo.repoboard;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
@@ -103,6 +106,9 @@ public class RepoActivity extends Activity {
         Button apkBtn = Theme.button(this, "Download APK");
         apkBtn.setOnClickListener(v -> doDownloadApk());
         root.addView(apkBtn);
+        Button cloneBtn = Theme.button(this, "Clone command");
+        cloneBtn.setOnClickListener(v -> copyCloneCommand());
+        root.addView(cloneBtn);
 
         ScrollView scroll = new ScrollView(this);
         contentBox = new LinearLayout(this);
@@ -119,6 +125,21 @@ public class RepoActivity extends Activity {
         String time = new SimpleDateFormat("HH:mm:ss",
                 Locale.US).format(new Date());
         witnessView.setText("Repo: " + msg + " · " + time);
+    }
+
+    // The clone command, copied whole: one tap here, one
+    // paste in Termux, and the repo stands on the phone as
+    // a working clone - the road every patch travels.
+    private void copyCloneCommand() {
+        String cmd = "git clone https://github.com/"
+                + fullName + ".git";
+        ClipboardManager cm = (ClipboardManager)
+                getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(
+                    "git clone", cmd));
+        }
+        witness("clone command copied - paste it in Termux");
     }
 
     private void loadFacts() {
