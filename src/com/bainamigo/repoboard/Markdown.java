@@ -33,7 +33,8 @@ public class Markdown {
 
     /** Local fallback: Markdown text to a whole HTML page. */
     public static String toHtml(String md, String dirRaw,
-            String rootRaw, String dirBlob, String rootBlob) {
+            String rootRaw, String dirBlob, String rootBlob,
+            boolean dark) {
         List<Extension> extensions = Arrays.asList(
                 TablesExtension.create(),
                 StrikethroughExtension.create());
@@ -45,32 +46,36 @@ public class Markdown {
                 .extensions(extensions)
                 .build()
                 .render(doc);
-        return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob));
+        return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob),
+                dark);
     }
 
     /** GitHub's own rendering of the file, wrapped as a page. */
     public static String fromGithubHtml(String html, String dirRaw,
-            String rootRaw, String dirBlob, String rootBlob) {
+            String rootRaw, String dirBlob, String rootBlob,
+            boolean dark) {
         String body = html == null ? "" : html;
         body = fixAnchors(body);
-        return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob));
+        return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob),
+                dark);
     }
 
     /** An HTML file shown as written (script is off in the view),
      *  with relative addresses repaired. */
     public static String htmlPage(String htmlText, String dirRaw,
-            String rootRaw, String dirBlob, String rootBlob) {
+            String rootRaw, String dirBlob, String rootBlob,
+            boolean dark) {
         return page(repair(htmlText == null ? "" : htmlText, dirRaw,
-                rootRaw, dirBlob, rootBlob));
+                rootRaw, dirBlob, rootBlob), dark);
     }
 
     /** Last resort for markup only GitHub can render. */
-    public static String plain(String text) {
+    public static String plain(String text, boolean dark) {
         String t = text == null ? "" : text;
         t = t.replace("&", "&amp;").replace("<", "&lt;")
                 .replace(">", "&gt;");
         return page("<pre style=\"white-space:pre-wrap\">" + t
-                + "</pre>");
+                + "</pre>", dark);
     }
 
     // ---------- address repair ----------
@@ -160,9 +165,37 @@ public class Markdown {
 
     // ---------- the page ----------
 
-    static String page(String body) {
+    // Same page, dark palette (GitHub-dark colours) when the phone
+    // is in night mode. Decided in Java, not by the WebView, so it
+    // never depends on WebView's own dark-mode switch.
+    private static final String DARK_CSS =
+            "body{color:#e6edf3;background:#0d1117}"
+            + "pre{background:#161b22}"
+            + "code,tt{background:#262c36}"
+            + "pre code{background:transparent}"
+            + "th,td{border-color:#30363d}"
+            + "blockquote{border-left-color:#3d444d;color:#9198a1}"
+            + "a{color:#4493f8}"
+            + "h1,h2{border-bottom-color:#30363d}"
+            + "hr{border-top-color:#30363d}"
+            + "kbd{border-color:#3d444d}"
+            + ".markdown-alert{background:#161b22}"
+            + ".markdown-alert-tip{border-color:#3fb950}"
+            + ".markdown-alert-important{border-color:#ab7df8}"
+            + ".markdown-alert-warning{border-color:#d29922}"
+            + ".markdown-alert-caution{border-color:#f85149}"
+            + ".pl-k{color:#ff7b72}.pl-c{color:#8b949e}"
+            + ".pl-s,.pl-pds{color:#a5d6ff}"
+            + ".pl-c1,.pl-mi,.pl-mf{color:#79c0ff}"
+            + ".pl-en,.pl-e{color:#d2a8ff}"
+            + ".pl-v,.pl-smi{color:#ffa657}"
+            + ".pl-ent{color:#7ee787}";
+
+    static String page(String body, boolean dark) {
         return "<!DOCTYPE html><html><head>"
                 + "<meta charset=\"utf-8\">"
+                + "<meta name=\"color-scheme\" content=\""
+                + (dark ? "dark" : "light") + "\">"
                 + "<meta name=\"viewport\" content=\"width="
                 + "device-width, initial-scale=1\">"
                 + "<style>"
@@ -175,10 +208,12 @@ public class Markdown {
                 + "code,tt{background:#f0f2f4;padding:1px 4px;"
                 + "font-family:monospace;font-size:90%}"
                 + "pre code{background:transparent;padding:0}"
-                + "table{border-collapse:collapse;display:block;"
-                + "overflow-x:auto}"
-                + "th,td{border:1px solid #bdbdbd;"
-                + "padding:4px 8px}"
+                + "table{border-collapse:collapse;display:table;"
+                + "width:100%;table-layout:auto;font-size:90%}"
+                + "th,td{border:1px solid #bdbdbd;padding:4px 6px;"
+                + "vertical-align:top;overflow-wrap:anywhere;"
+                + "word-break:break-word}"
+                + "td code,th code{word-break:break-all}"
                 + "blockquote{border-left:4px solid #bdbdbd;"
                 + "margin:8px 0;padding:2px 10px;color:#616161}"
                 + "a{color:#0969da}"
@@ -209,6 +244,7 @@ public class Markdown {
                 + ".pl-en,.pl-e{color:#8250df}"
                 + ".pl-v,.pl-smi{color:#953800}"
                 + ".pl-ent{color:#116329}"
+                + (dark ? DARK_CSS : "")
                 + "</style></head><body>"
                 + body
                 + "</body></html>";

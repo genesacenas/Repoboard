@@ -35,7 +35,8 @@ direct face.
   and links are resolved, and private-repo images load with your
   token. Besides Markdown it renders reStructuredText, AsciiDoc,
   Org, Textile, Creole, MediaWiki, POD and RDoc through GitHub, and
-  shows `.html` pages as written (script off). If GitHub can't be
+  shows `.html` pages as written (script off). The rendered page
+  follows the phone's light or dark setting. If GitHub can't be
   reached, a local CommonMark renderer takes over for Markdown.
 - **Install builds.** Download the newest Actions artifact or
   release APK of a repo and hand it to the system installer.
@@ -54,7 +55,7 @@ a door names its need:
 
 ## Facts
 
-- Package `com.bainamigo.repoboard`, version 1.9.2 (the version
+- Package `com.bainamigo.repoboard`, version 1.9.4 (the version
   lives in `AndroidManifest.xml`; the build script reads it)
 - Pure Android framework, Java; the only libraries are the
   commonmark jars in `libs/` (local Markdown fallback)

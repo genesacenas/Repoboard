@@ -533,29 +533,35 @@ public class FileActivity extends Activity {
             final String fileUrl = "/repos/" + fullName + "/contents/"
                     + Api.encPath(path);
             final String kind = markupKind(name);
+            final boolean night = (getResources().getConfiguration()
+                    .uiMode & android.content.res.Configuration
+                    .UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration
+                    .UI_MODE_NIGHT_YES;
             new Thread(() -> {
                 String html;
                 String how;
                 if ("html".equals(kind)) {
                     // A web page: shown as written, addresses fixed.
                     html = Markdown.htmlPage(text, fDirRaw, fRootRaw,
-                            dirBlob, rootBlob);
+                            dirBlob, rootBlob, night);
                     how = "HTML page, script off";
                 } else {
                     try {
                         String gh = Api.getHtml(this, fileUrl);
                         html = Markdown.fromGithubHtml(gh, fDirRaw,
-                                fRootRaw, dirBlob, rootBlob);
+                                fRootRaw, dirBlob, rootBlob, night);
                         how = "rendered by GitHub";
                     } catch (Exception e) {
                         if ("md".equals(kind)) {
                             html = Markdown.toHtml(text, fDirRaw,
-                                    fRootRaw, dirBlob, rootBlob);
+                                    fRootRaw, dirBlob, rootBlob,
+                                    night);
                             how = "GitHub unreachable ("
                                     + e.getMessage()
                                     + ") — rendered locally";
                         } else {
-                            html = Markdown.plain(text);
+                            html = Markdown.plain(text, night);
                             how = "GitHub unreachable ("
                                     + e.getMessage() + ") — "
                                     + "this markup needs GitHub; "
@@ -568,7 +574,7 @@ public class FileActivity extends Activity {
                 runOnUiThread(() -> {
                     rBtn.setEnabled(true);
                     if (rendered || isFinishing()) return;
-                    renderView = makeRenderView(fDirRaw, page);
+                    renderView = makeRenderView(fDirRaw, page, night);
                     swapToRender(rawFace, rBtn, name, note);
                 });
             }).start();
@@ -597,12 +603,16 @@ public class FileActivity extends Activity {
     // Pictures from raw.githubusercontent.com ride the token, so a
     // private repo's README shows its own images.
     private WebView makeRenderView(final String base,
-            String page) {
+            String page, boolean night) {
         WebView wv = new WebView(this);
+        wv.setBackgroundColor(night ? 0xFF0D1117 : 0xFFFFFFFF);
         WebSettings st = wv.getSettings();
         st.setJavaScriptEnabled(false);
         st.setAllowFileAccess(false);
         st.setAllowContentAccess(false);
+        // The page carries its own palette; keep WebView from
+        // inverting it a second time.
+        st.setForceDark(WebSettings.FORCE_DARK_OFF);
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view,
