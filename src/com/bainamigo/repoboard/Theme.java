@@ -94,6 +94,37 @@ public class Theme {
                 Ui.DIVIDER = Color.rgb(224, 224, 224);
                 break;
         }
+        // On a dark page the accent is lifted toward white, so
+        // outlines and flat labels keep their contrast.
+        if (DARK) ACCENT = lighten(ACCENT, 0.28f);
+    }
+
+    /** Dialogs in the chosen dress: dark theme, dark dialog. */
+    public static android.app.AlertDialog.Builder dialog(Context ctx) {
+        return new android.app.AlertDialog.Builder(ctx, DARK
+                ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert);
+    }
+
+    // Build verdict colors, tuned to the dress: the same meanings
+    // (green good, red bad, orange running), readable on both.
+    public static int ok() {
+        return DARK ? Color.rgb(63, 185, 80) : Color.rgb(27, 94, 32);
+    }
+
+    public static int bad() {
+        return DARK ? Color.rgb(248, 81, 73) : Color.rgb(183, 28, 28);
+    }
+
+    public static int warn() {
+        return DARK ? Color.rgb(210, 153, 34) : Color.rgb(191, 87, 0);
+    }
+
+    private static int lighten(int c, float f) {
+        return Color.rgb(
+                (int) (Color.red(c) + (255 - Color.red(c)) * f),
+                (int) (Color.green(c) + (255 - Color.green(c)) * f),
+                (int) (Color.blue(c) + (255 - Color.blue(c)) * f));
     }
 
     /** Dresses one button in the chosen style. Flat is the

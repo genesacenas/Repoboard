@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
     private void pickSort() {
         final String[] names = {"Newest first", "Name A\u2013Z",
                 "Oldest first"};
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle("Sort the repo list")
                 .setSingleChoiceItems(names, sortMode(),
                         (d, w) -> {
@@ -416,15 +416,15 @@ public class MainActivity extends Activity {
                     if (!"completed".equals(status)) {
                         line = "Last build: ... RUNNING - "
                                 + wname + " #" + num + " - " + when;
-                        color = Color.rgb(191, 87, 0);
+                        color = Theme.warn();
                     } else if ("success".equals(verdict)) {
                         line = "Last build: \u2713 SUCCESS - "
                                 + wname + " #" + num + " - " + when;
-                        color = Color.rgb(27, 94, 32);
+                        color = Theme.ok();
                     } else if ("failure".equals(verdict)) {
                         line = "Last build: \u2717 FAILED - "
                                 + wname + " #" + num + " - " + when;
-                        color = Color.rgb(183, 28, 28);
+                        color = Theme.bad();
                     } else {
                         line = "Last build: " + verdict
                                 .toUpperCase(Locale.US) + " - "
@@ -451,7 +451,7 @@ public class MainActivity extends Activity {
 
     private void openCreator() {
         if (Api.token(this).isEmpty()) {
-            new AlertDialog.Builder(this)
+            Theme.dialog(this)
                     .setTitle("No token yet")
                     .setMessage("Creating a repository speaks"
                             + " with your token. Paste it above"
@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
         final String desc = rawDesc == null ? ""
                 : rawDesc.trim();
         if (name.isEmpty()) {
-            new AlertDialog.Builder(this)
+            Theme.dialog(this)
                     .setTitle("Name the repository first")
                     .setMessage("GitHub cannot create a nameless"
                             + " repository. Nothing was created.")
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
         }
         if (!name.matches("[A-Za-z0-9._-]+")
                 || name.startsWith(".") || name.startsWith("-")) {
-            new AlertDialog.Builder(this)
+            Theme.dialog(this)
                     .setTitle("That name cannot stand")
                     .setMessage("GitHub names take letters,"
                             + " numbers, dashes, dots and"
@@ -535,7 +535,7 @@ public class MainActivity extends Activity {
             return;
         }
         String owner = login.isEmpty() ? "your account" : login;
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle("Create this repository?")
                 .setMessage(name + "\non " + owner + "\n"
                         + (priv ? "Private — only you can see it"

@@ -63,6 +63,7 @@ public class ApkDownloader {
         public long sizeBytes;
         public String url = "";
         public int downloads;
+        public String sha256 = "";
     }
 
     /** One published release that carries at least one APK. */
@@ -219,6 +220,8 @@ public class ApkDownloader {
                                 t.url = u;
                                 t.sizeBytes = a.optLong("size", 0);
                                 t.downloads = a.optInt("download_count", 0);
+                                String dg = a.optString("digest", "");
+                                if (dg.startsWith("sha256:")) t.sha256 = dg.substring(7);
                                 x.apks.add(t);
                             }
                         }

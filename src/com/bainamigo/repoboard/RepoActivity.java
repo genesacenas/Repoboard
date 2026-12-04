@@ -252,7 +252,7 @@ public class RepoActivity extends Activity {
             ApkDownloader.ApkAsset a = r.apks.get(i);
             names[i] = a.name + "  (" + (a.sizeBytes / 1024) + " KB)";
         }
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle("Which APK of " + r.tag + "?")
                 .setItems(names, (dlg, which) ->
                         shareChoices(r, r.apks.get(which)))
@@ -271,7 +271,7 @@ public class RepoActivity extends Activity {
                 "Download link only",
                 "Release page only",
                 "Copy download link"};
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle("Share " + label)
                 .setItems(items, (dlg, which) -> {
                     if (which == 3) {
@@ -285,9 +285,13 @@ public class RepoActivity extends Activity {
                         text = label + " (APK, "
                                 + (apk.sizeBytes / 1024) + " KB)\n"
                                 + "Download: " + apk.url + "\n"
-                                + "Release page: " + r.pageUrl;
+                                + "Release page: " + r.pageUrl
+                                + (apk.sha256.isEmpty() ? ""
+                                        : "\nSHA-256: " + apk.sha256);
                     } else if (which == 1) {
-                        text = label + " APK: " + apk.url;
+                        text = label + " APK: " + apk.url
+                                + (apk.sha256.isEmpty() ? ""
+                                        : "\nSHA-256: " + apk.sha256);
                     } else {
                         text = label + " release page: " + r.pageUrl;
                     }
@@ -379,15 +383,15 @@ public class RepoActivity extends Activity {
                 if (!"completed".equals(status)) {
                     line = "Last build: ... RUNNING - " + name
                             + " #" + num + " - " + when;
-                    color = Color.rgb(191, 87, 0);
+                    color = Theme.warn();
                 } else if ("success".equals(verdict)) {
                     line = "Last build: \u2713 SUCCESS - " + name
                             + " #" + num + " - " + when;
-                    color = Color.rgb(27, 94, 32);
+                    color = Theme.ok();
                 } else if ("failure".equals(verdict)) {
                     line = "Last build: \u2717 FAILED - " + name
                             + " #" + num + " - " + when;
-                    color = Color.rgb(183, 28, 28);
+                    color = Theme.bad();
                 } else {
                     line = "Last build: "
                             + verdict.toUpperCase(Locale.US)

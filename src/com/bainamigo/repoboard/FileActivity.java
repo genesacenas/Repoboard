@@ -103,6 +103,7 @@ public class FileActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Theme.apply(this);
+        paintCodeColors();
         fullName = getIntent().getStringExtra("full_name");
         if (fullName == null) fullName = "";
         path = getIntent().getStringExtra("path");
@@ -537,11 +538,7 @@ public class FileActivity extends Activity {
             final String fileUrl = "/repos/" + fullName + "/contents/"
                     + Api.encPath(path);
             final String kind = markupKind(name);
-            final boolean night = (getResources().getConfiguration()
-                    .uiMode & android.content.res.Configuration
-                    .UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration
-                    .UI_MODE_NIGHT_YES;
+            final boolean night = Theme.DARK;
             new Thread(() -> {
                 String html;
                 String how;
@@ -706,7 +703,7 @@ public class FileActivity extends Activity {
             return;
         }
         final String base = zipBase(name);
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle("Extract this archive?")
                 .setMessage(name + "\nwill be downloaded and"
                         + " unpacked into\nDownloads/RepoBoard/"
@@ -909,7 +906,7 @@ public class FileActivity extends Activity {
                 runOnUiThread(() -> {
                     importBusy = false;
                     if ("TOO_BIG".equals(em)) {
-                        new AlertDialog.Builder(this)
+                        Theme.dialog(this)
                                 .setTitle("Too large for this door")
                                 .setMessage("The contents road"
                                         + " carries about a"
@@ -986,7 +983,7 @@ public class FileActivity extends Activity {
                 // commit itself will testify if that was wrong.
             }
             final String fSha = sha;
-            runOnUiThread(() -> new AlertDialog.Builder(this)
+            runOnUiThread(() -> Theme.dialog(this)
                     .setTitle(fSha == null ? "Import this file?"
                             : "Replace the standing file?")
                     .setMessage((fSha == null ? "Create " : "Replace ")
@@ -1065,11 +1062,32 @@ public class FileActivity extends Activity {
     // — long lines run whole and scroll sideways, the way a
     // programming editor holds code. Gutter and text share
     // size and typeface, so their lines stand level.
-    private static final int CODE_STRING = Color.rgb(191, 87, 0);
-    private static final int CODE_COMMENT = Color.rgb(117, 117, 117);
-    private static final int CODE_ATTR = Color.rgb(21, 101, 192);
-    private static final int CODE_NUMBER = Color.rgb(123, 31, 162);
-    private static final int CODE_GUTTER_BG = Color.rgb(238, 238, 238);
+    private static int CODE_KEYWORD = Ui.TEAL;
+    private static int CODE_STRING = Color.rgb(191, 87, 0);
+    private static int CODE_COMMENT = Color.rgb(117, 117, 117);
+    private static int CODE_ATTR = Color.rgb(21, 101, 192);
+    private static int CODE_NUMBER = Color.rgb(123, 31, 162);
+    private static int CODE_GUTTER_BG = Color.rgb(238, 238, 238);
+
+    // The code face follows the dress: GitHub-dark colors on a
+    // dark theme, the original light set otherwise.
+    private static void paintCodeColors() {
+        if (Theme.DARK) {
+            CODE_KEYWORD = Color.rgb(255, 123, 114);
+            CODE_STRING = Color.rgb(165, 214, 255);
+            CODE_COMMENT = Color.rgb(139, 148, 158);
+            CODE_ATTR = Color.rgb(121, 192, 255);
+            CODE_NUMBER = Color.rgb(210, 168, 255);
+            CODE_GUTTER_BG = Color.rgb(33, 38, 45);
+        } else {
+            CODE_KEYWORD = Ui.TEAL;
+            CODE_STRING = Color.rgb(191, 87, 0);
+            CODE_COMMENT = Color.rgb(117, 117, 117);
+            CODE_ATTR = Color.rgb(21, 101, 192);
+            CODE_NUMBER = Color.rgb(123, 31, 162);
+            CODE_GUTTER_BG = Color.rgb(238, 238, 238);
+        }
+    }
 
     private String lineNumbers(int count) {
         StringBuilder sb = new StringBuilder();
@@ -1165,9 +1183,9 @@ public class FileActivity extends Activity {
                         false, false, null, solid);
                 paint(sb, "[A-Za-z_][\\w.:-]*(?==)", CODE_ATTR,
                         false, false, solid, null);
-                paint(sb, "</?[A-Za-z][\\w.:-]*", Ui.TEAL,
+                paint(sb, "</?[A-Za-z][\\w.:-]*", CODE_KEYWORD,
                         true, false, solid, null);
-                paint(sb, "\\?>|/>|>", Ui.TEAL,
+                paint(sb, "\\?>|/>|>", CODE_KEYWORD,
                         true, false, solid, null);
             } else if (kind == 2) {
                 paint(sb, "/\\*[\\s\\S]*?\\*/", CODE_COMMENT,
@@ -1188,7 +1206,7 @@ public class FileActivity extends Activity {
                         + "switch|case|default|break|continue|try|"
                         + "catch|finally|throw|throws|this|super|"
                         + "null|true|false|instanceof|synchronized|"
-                        + "volatile|transient|native)\\b", Ui.TEAL,
+                        + "volatile|transient|native)\\b", CODE_KEYWORD,
                         true, false, solid, null);
                 paint(sb, "\\b\\d[\\d_]*(\\.[\\d_]+)?[lLfFdD]?\\b",
                         CODE_NUMBER, false, false, solid, null);
@@ -1294,7 +1312,7 @@ public class FileActivity extends Activity {
                 // The stop must stand where the tap happened:
                 // a witness line at the top of a long form is
                 // a silent stop (field report, v1.2.0).
-                new AlertDialog.Builder(this)
+                Theme.dialog(this)
                         .setTitle("Name the file first")
                         .setMessage("Type a plain file name at"
                                 + " the top of the form — e.g."
@@ -1326,7 +1344,7 @@ public class FileActivity extends Activity {
             final String message) {
         String m = message == null ? "" : message.trim();
         if (m.isEmpty()) {
-            new AlertDialog.Builder(this)
+            Theme.dialog(this)
                     .setTitle("The commit needs its message")
                     .setMessage("Every commit carries a message"
                             + " — type one in the Commit message"
@@ -1336,7 +1354,7 @@ public class FileActivity extends Activity {
             return;
         }
         final String msg = m;
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle(create ? "Create this file?"
                         : "Commit this change?")
                 .setMessage((create ? "Create " : "Update ")

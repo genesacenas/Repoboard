@@ -69,7 +69,7 @@ public class SettingsActivity extends Activity {
 
     private void pick(String title, final String[] names,
             int current, final String key) {
-        new AlertDialog.Builder(this)
+        Theme.dialog(this)
                 .setTitle(title)
                 .setSingleChoiceItems(names, current, (d, w) -> {
                     Theme.prefs(this).edit()
