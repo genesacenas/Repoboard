@@ -191,6 +191,16 @@ public class Markdown {
             + ".pl-v,.pl-smi{color:#ffa657}"
             + ".pl-ent{color:#7ee787}";
 
+    /** Wide tables scroll sideways inside their own frame
+     *  instead of crushing their cells to fit the screen \u2014
+     *  the same road GitHub's web takes. Tables never nest in
+     *  rendered markup, so the wrap is a plain exchange. */
+    private static String wrapTables(String html) {
+        return html.replace("<table",
+                        "<div class=\"tbl\"><table")
+                .replace("</table>", "</table></div>");
+    }
+
     static String page(String body, boolean dark) {
         return "<!DOCTYPE html><html><head>"
                 + "<meta charset=\"utf-8\">"
@@ -208,11 +218,11 @@ public class Markdown {
                 + "code,tt{background:#f0f2f4;padding:1px 4px;"
                 + "font-family:monospace;font-size:90%}"
                 + "pre code{background:transparent;padding:0}"
-                + "table{border-collapse:collapse;display:table;"
-                + "width:100%;table-layout:auto;font-size:90%}"
+                + "table{border-collapse:collapse;width:auto;"
+                + "min-width:100%;font-size:90%}"
+                + ".tbl{overflow-x:auto;margin:8px 0}"
                 + "th,td{border:1px solid #bdbdbd;padding:4px 6px;"
-                + "vertical-align:top;overflow-wrap:anywhere;"
-                + "word-break:break-word}"
+                + "vertical-align:top}"
                 + "td code,th code{word-break:break-all}"
                 + "blockquote{border-left:4px solid #bdbdbd;"
                 + "margin:8px 0;padding:2px 10px;color:#616161}"
@@ -246,7 +256,7 @@ public class Markdown {
                 + ".pl-ent{color:#116329}"
                 + (dark ? DARK_CSS : "")
                 + "</style></head><body>"
-                + body
+                + wrapTables(body)
                 + "</body></html>";
     }
 }

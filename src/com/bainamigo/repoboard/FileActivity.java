@@ -613,6 +613,11 @@ public class FileActivity extends Activity {
         // The page carries its own palette; keep WebView from
         // inverting it a second time.
         st.setForceDark(WebSettings.FORCE_DARK_OFF);
+        // Pinch to magnify the dressed page; the zoom
+        // buttons stay hidden, the gesture is enough.
+        st.setSupportZoom(true);
+        st.setBuiltInZoomControls(true);
+        st.setDisplayZoomControls(false);
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view,
