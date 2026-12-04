@@ -142,6 +142,82 @@ public class Api {
         return body;
     }
 
+    // One road for every byte download. Redirects are followed by
+    // hand so the token is dropped the moment the host changes (a
+    // signed storage URL must never receive it), and a hop to
+    // plain http is refused.
+    private static HttpURLConnection openFollow(Context ctx,
+            String url, boolean apiUrl) throws Exception {
+        String tok = token(ctx);
+        boolean auth = !tok.isEmpty();
+        for (int hop = 0; hop < 6; hop++) {
+            URL u = new URL(url);
+            HttpURLConnection c = (HttpURLConnection)
+                    u.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            if (apiUrl) {
+                c.setRequestProperty("Accept",
+                        "application/vnd.github+json");
+                c.setRequestProperty("X-GitHub-Api-Version",
+                        "2022-11-28");
+            }
+            if (auth) {
+                c.setRequestProperty("Authorization",
+                        "Bearer " + tok);
+            }
+            c.setRequestProperty("User-Agent", "RepoBoard/1.0");
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303
+                    || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null || loc.isEmpty()) {
+                    throw new Exception("redirect without a place");
+                }
+                URL next = new URL(u, loc);
+                if (!"https".equals(next.getProtocol())) {
+                    throw new Exception("refused a redirect to "
+                            + "plain http");
+                }
+                if (!next.getHost().equalsIgnoreCase(u.getHost())) {
+                    auth = false;
+                }
+                url = next.toString();
+                continue;
+            }
+            return c;
+        }
+        throw new Exception("too many redirects");
+    }
+
+    // GitHub's own rendering of a file (v1.9.1): the contents API
+    // asked for HTML hands back exactly what github.com shows.
+    public static String getHtml(Context ctx, String path)
+            throws Exception {
+        HttpURLConnection c = (HttpURLConnection)
+                new URL(BASE + path).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(25000);
+        c.setRequestProperty("Accept",
+                "application/vnd.github.html+json");
+        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+        c.setRequestProperty("User-Agent", "RepoBoard/1.0");
+        String tok = token(ctx);
+        if (!tok.isEmpty()) {
+            c.setRequestProperty("Authorization", "Bearer " + tok);
+        }
+        int code = c.getResponseCode();
+        InputStream in = (code >= 200 && code < 300)
+                ? c.getInputStream() : c.getErrorStream();
+        String body = readAll(in);
+        if (code < 200 || code >= 300) {
+            throw new Exception("HTTP " + code);
+        }
+        return body;
+    }
+
     // Door 3 (v1.3.0): stream a URL straight into the phone's
     // Downloads through MediaStore — no permission needed on
     // modern Android. apiUrl selects the API posture (headers,
@@ -149,23 +225,7 @@ public class Api {
     // same stream. Returns the byte count written.
     public static long download(Context ctx, String url,
             boolean apiUrl, String displayName) throws Exception {
-        HttpURLConnection c = (HttpURLConnection)
-                new URL(url).openConnection();
-        c.setConnectTimeout(20000);
-        c.setReadTimeout(60000);
-        if (apiUrl) {
-            c.setRequestProperty("Accept",
-                    "application/vnd.github+json");
-            c.setRequestProperty("X-GitHub-Api-Version",
-                    "2022-11-28");
-        }
-        // The token rides every download: a private repo's raw
-        // download_url refuses without it.
-        String tok = token(ctx);
-        if (!tok.isEmpty()) {
-            c.setRequestProperty("Authorization", "Bearer " + tok);
-        }
-        c.setRequestProperty("User-Agent", "RepoBoard/1.0");
+        HttpURLConnection c = openFollow(ctx, url, apiUrl);
         int code = c.getResponseCode();
         if (code < 200 || code >= 300) {
             String body = readAll(c.getErrorStream());
@@ -219,15 +279,7 @@ public class Api {
     // count written.
     public static long downloadToFile(Context ctx, String url,
             java.io.File dest) throws Exception {
-        HttpURLConnection c = (HttpURLConnection)
-                new URL(url).openConnection();
-        c.setConnectTimeout(20000);
-        c.setReadTimeout(60000);
-        String tok = token(ctx);
-        if (!tok.isEmpty()) {
-            c.setRequestProperty("Authorization", "Bearer " + tok);
-        }
-        c.setRequestProperty("User-Agent", "RepoBoard/1.0");
+        HttpURLConnection c = openFollow(ctx, url, false);
         int code = c.getResponseCode();
         if (code < 200 || code >= 300) {
             String body = readAll(c.getErrorStream());

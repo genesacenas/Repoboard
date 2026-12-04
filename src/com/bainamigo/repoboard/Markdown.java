@@ -3,35 +3,37 @@ package com.bainamigo.repoboard;
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
-import org.commonmark.node.Image;
-import org.commonmark.node.Link;
 import org.commonmark.node.Node;
 import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.AttributeProvider;
 import org.commonmark.renderer.html.HtmlRenderer;
 
+import java.net.URL;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** The render door's engine, library way: the CommonMark
- *  reference parser (org.commonmark) with the GitHub tables
- *  and strikethrough extensions, rendering a README the way
- *  GitHub itself renders it. The class face is unchanged
- *  from the first version of this door — same toHtml call —
- *  so the reader swaps engines without moving a joint.
+/** The render door's page maker. Two roads lead to one page:
  *
- *  Relative image addresses resolve against rawBase (the
- *  raw folder the file itself was read from, so a README's
- *  screenshots load); relative links resolve against
- *  blobBase (the same folder on the web face). The jars live
- *  in libs/ and ride the manual build like the app's own
- *  classes. */
+ *  1. GitHub's own renderer (v1.9.1): the contents API, asked for
+ *     application/vnd.github.html+json, hands back the exact HTML
+ *     GitHub shows on the web (task lists, alerts, emoji, footnotes,
+ *     highlighted code, heading anchors). fromGithubHtml() wraps it.
+ *  2. The local fallback: the CommonMark reference parser with the
+ *     GFM tables and strikethrough extensions, used only when
+ *     GitHub cannot be asked (offline, rate limit).
+ *
+ *  Both roads then pass through the same address repair: every
+ *  relative src / href / srcset — in Markdown syntax or in raw HTML
+ *  such as <img src="docs/a.png"> — is resolved against the folder
+ *  the file was read from (dirRaw for pictures, dirBlob for links);
+ *  root-relative addresses ("/docs/a.png") resolve against the repo
+ *  root (rootRaw / rootBlob), and "../" is normalised. */
 public class Markdown {
 
-    /** Renders one Markdown document as a whole HTML page. */
-    public static String toHtml(String md, final String rawBase,
-            final String blobBase) {
+    /** Local fallback: Markdown text to a whole HTML page. */
+    public static String toHtml(String md, String dirRaw,
+            String rootRaw, String dirBlob, String rootBlob) {
         List<Extension> extensions = Arrays.asList(
                 TablesExtension.create(),
                 StrikethroughExtension.create());
@@ -39,31 +41,109 @@ public class Markdown {
                 .extensions(extensions)
                 .build();
         Node doc = parser.parse(md == null ? "" : md);
-        HtmlRenderer renderer = HtmlRenderer.builder()
+        String body = HtmlRenderer.builder()
                 .extensions(extensions)
-                .attributeProviderFactory(context ->
-                        new AttributeProvider() {
-                            @Override
-                            public void setAttributes(Node node,
-                                    String tagName,
-                                    Map<String, String> attrs) {
-                                if (node instanceof Image) {
-                                    String src = attrs.get("src");
-                                    if (src != null) {
-                                        attrs.put("src", resolve(
-                                                src, rawBase));
-                                    }
-                                } else if (node instanceof Link) {
-                                    String href = attrs.get("href");
-                                    if (href != null) {
-                                        attrs.put("href", resolve(
-                                                href, blobBase));
-                                    }
-                                }
-                            }
-                        })
-                .build();
-        String body = renderer.render(doc);
+                .build()
+                .render(doc);
+        return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob));
+    }
+
+    /** GitHub's own rendering of the file, wrapped as a page. */
+    public static String fromGithubHtml(String html, String dirRaw,
+            String rootRaw, String dirBlob, String rootBlob) {
+        String body = html == null ? "" : html;
+        body = fixAnchors(body);
+        return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob));
+    }
+
+    // ---------- address repair ----------
+
+    private static final Pattern ATTR = Pattern.compile(
+            "(\\s)(src|href|poster|srcset)\\s*=\\s*"
+                    + "(\"([^\"]*)\"|'([^']*)')",
+            Pattern.CASE_INSENSITIVE);
+
+    static String repair(String html, String dirRaw, String rootRaw,
+            String dirBlob, String rootBlob) {
+        Matcher m = ATTR.matcher(html);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String attr = m.group(2).toLowerCase(java.util.Locale.US);
+            String val = m.group(4) != null ? m.group(4) : m.group(5);
+            String out;
+            if (attr.equals("srcset")) {
+                out = repairSrcset(val, dirRaw, rootRaw);
+            } else if (attr.equals("href")) {
+                out = resolve(val, dirBlob, rootBlob);
+            } else {
+                out = resolve(val, dirRaw, rootRaw);
+            }
+            String repl = m.group(1) + attr + "=\""
+                    + out.replace("\"", "&quot;") + "\"";
+            m.appendReplacement(sb, Matcher.quoteReplacement(repl));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String repairSrcset(String v, String dir,
+            String root) {
+        StringBuilder sb = new StringBuilder();
+        for (String part : v.split(",")) {
+            String p = part.trim();
+            if (p.isEmpty()) continue;
+            int sp = p.indexOf(' ');
+            String u = sp < 0 ? p : p.substring(0, sp);
+            String rest = sp < 0 ? "" : p.substring(sp);
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(resolve(u, dir, root)).append(rest);
+        }
+        return sb.toString();
+    }
+
+    /** GitHub's API html writes heading anchors as
+     *  href="#title" over id="user-content-title"; its web page
+     *  maps them with script. With script off, point the href at
+     *  the id that really exists. */
+    private static String fixAnchors(String html) {
+        Matcher m = Pattern.compile(
+                "href=\"#(?!user-content-)([^\"]+)\"").matcher(html);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String id = m.group(1);
+            String repl = html.contains("id=\"user-content-" + id + "\"")
+                    ? "href=\"#user-content-" + id + "\""
+                    : m.group();
+            m.appendReplacement(sb, Matcher.quoteReplacement(repl));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    static String resolve(String url, String dirBase, String rootBase) {
+        if (url == null || url.isEmpty()) return url;
+        // Absolute (any scheme), protocol-relative, or in-page.
+        if (url.startsWith("#") || url.startsWith("//")
+                || Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:")
+                        .matcher(url).find()) {
+            return url;
+        }
+        if (url.startsWith("/")) {
+            return (rootBase == null || rootBase.isEmpty())
+                    ? url : rootBase + url.substring(1);
+        }
+        if (dirBase == null || dirBase.isEmpty()) return url;
+        try {
+            return new URL(new URL(dirBase), url).toString();
+        } catch (Exception e) {
+            String u = url.startsWith("./") ? url.substring(2) : url;
+            return dirBase + u;
+        }
+    }
+
+    // ---------- the page ----------
+
+    static String page(String body) {
         return "<!DOCTYPE html><html><head>"
                 + "<meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width="
@@ -71,37 +151,49 @@ public class Markdown {
                 + "<style>"
                 + "body{font-family:sans-serif;margin:12px;"
                 + "color:#212121;background:#ffffff;"
-                + "line-height:1.45;word-wrap:break-word}"
-                + "img{max-width:100%}"
-                + "pre{background:#f5f5f5;padding:10px;"
-                + "overflow-x:auto}"
-                + "code{background:#f5f5f5;padding:1px 4px;"
-                + "font-family:monospace}"
+                + "line-height:1.5;word-wrap:break-word}"
+                + "img,video{max-width:100%;height:auto}"
+                + "pre{background:#f6f8fa;padding:10px;"
+                + "overflow-x:auto;border-radius:6px}"
+                + "code,tt{background:#f0f2f4;padding:1px 4px;"
+                + "font-family:monospace;font-size:90%}"
                 + "pre code{background:transparent;padding:0}"
-                + "table{border-collapse:collapse}"
+                + "table{border-collapse:collapse;display:block;"
+                + "overflow-x:auto}"
                 + "th,td{border:1px solid #bdbdbd;"
                 + "padding:4px 8px}"
-                + "blockquote{border-left:4px solid #009688;"
-                + "margin:8px 0;padding:2px 10px;"
-                + "color:#616161}"
-                + "a{color:#00695c}"
+                + "blockquote{border-left:4px solid #bdbdbd;"
+                + "margin:8px 0;padding:2px 10px;color:#616161}"
+                + "a{color:#0969da}"
                 + "h1,h2{border-bottom:1px solid #e0e0e0;"
                 + "padding-bottom:4px}"
+                + "hr{border:0;border-top:1px solid #d0d7de}"
+                + "a.anchor{display:none}"
+                + "svg.octicon{width:16px;height:16px;"
+                + "fill:currentColor;vertical-align:text-bottom}"
+                + "ul.contains-task-list,.task-list-item{"
+                + "list-style:none}"
+                + "ul.contains-task-list{padding-left:4px}"
+                + "input[type=checkbox]{margin-right:6px}"
+                + "kbd{border:1px solid #bdbdbd;border-radius:4px;"
+                + "padding:0 4px;font-family:monospace}"
+                + "details{margin:6px 0}summary{cursor:pointer}"
+                + ".markdown-alert{border-left:4px solid #0969da;"
+                + "background:#f6f8fa;padding:4px 12px;margin:8px 0}"
+                + ".markdown-alert-title{font-weight:bold;"
+                + "margin:0 0 4px}"
+                + ".markdown-alert-tip{border-color:#1a7f37}"
+                + ".markdown-alert-important{border-color:#8250df}"
+                + ".markdown-alert-warning{border-color:#9a6700}"
+                + ".markdown-alert-caution{border-color:#cf222e}"
+                + ".pl-k{color:#cf222e}.pl-c{color:#6e7781}"
+                + ".pl-s,.pl-pds{color:#0a3069}"
+                + ".pl-c1,.pl-mi,.pl-mf{color:#0550ae}"
+                + ".pl-en,.pl-e{color:#8250df}"
+                + ".pl-v,.pl-smi{color:#953800}"
+                + ".pl-ent{color:#116329}"
                 + "</style></head><body>"
                 + body
                 + "</body></html>";
-    }
-
-    private static String resolve(String url, String base) {
-        if (url == null || url.startsWith("http://")
-                || url.startsWith("https://")
-                || url.startsWith("mailto:")
-                || url.startsWith("#")
-                || url.startsWith("data:")) {
-            return url;
-        }
-        if (base == null || base.isEmpty()) return url;
-        String u = url.startsWith("./") ? url.substring(2) : url;
-        return base + u;
     }
 }

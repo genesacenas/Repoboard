@@ -32,13 +32,19 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import android.webkit.MimeTypeMap;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -462,45 +468,155 @@ public class FileActivity extends Activity {
         final Button rBtn = new Button(this);
         rBtn.setText("Render");
         rBtn.setOnClickListener(v -> {
-            if (!rendered) {
-                if (renderView == null) {
-                    renderView = new WebView(this);
-                    renderView.getSettings()
-                            .setJavaScriptEnabled(false);
-                    String base = "";
-                    if (dlUrl != null) {
-                        int sl = dlUrl.lastIndexOf('/');
-                        if (sl > 0) {
-                            base = dlUrl.substring(0, sl + 1);
-                        }
-                    }
-                    String html = Markdown.toHtml(text, base,
-                            "https://github.com/" + fullName
-                                    + "/blob/HEAD/" + dirOf(path));
-                    renderView.loadDataWithBaseURL(base, html,
-                            "text/html", "UTF-8", null);
-                }
-                int idx = contentBox.indexOfChild(rawFace);
-                contentBox.removeView(rawFace);
-                contentBox.addView(renderView, idx,
-                        new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams
-                                        .MATCH_PARENT,
-                                Ui.dp(this, 520)));
-                rendered = true;
-                rBtn.setText("Raw");
-                witness("rendered " + name
-                        + " \u2014 Raw returns the code face");
-            } else {
+            if (rendered) {
                 int idx = contentBox.indexOfChild(renderView);
                 contentBox.removeView(renderView);
                 contentBox.addView(rawFace, idx);
                 rendered = false;
                 rBtn.setText("Render");
                 witness("reading " + name + " raw");
+                return;
             }
+            if (renderView != null) {
+                swapToRender(rawFace, rBtn, name, "rendered");
+                return;
+            }
+            rBtn.setEnabled(false);
+            witness("asking GitHub to render " + name + "…");
+            // Folder the file lives in (pictures) and the repo root
+            // (root-relative addresses), raw and web faces.
+            String dirRaw = "";
+            if (dlUrl != null) {
+                int sl = dlUrl.indexOf('?') >= 0
+                        ? dlUrl.lastIndexOf('/',
+                                dlUrl.indexOf('?'))
+                        : dlUrl.lastIndexOf('/');
+                if (sl > 0) dirRaw = dlUrl.substring(0, sl + 1);
+            }
+            final String dir = dirOf(path);
+            String rootRaw = dirRaw;
+            int up = 0;
+            for (String seg : dir.split("/")) {
+                if (!seg.isEmpty()) up++;
+            }
+            for (int k = 0; k < up && rootRaw.length() > 1; k++) {
+                int cut = rootRaw.lastIndexOf('/',
+                        rootRaw.length() - 2);
+                if (cut < 0) break;
+                rootRaw = rootRaw.substring(0, cut + 1);
+            }
+            final String fDirRaw = dirRaw;
+            final String fRootRaw = rootRaw;
+            final String rootBlob = "https://github.com/" + fullName
+                    + "/blob/HEAD/";
+            final String dirBlob = rootBlob + dir;
+            final String fileUrl = "/repos/" + fullName + "/contents/"
+                    + Api.encPath(path);
+            new Thread(() -> {
+                String html;
+                String how;
+                try {
+                    String gh = Api.getHtml(this, fileUrl);
+                    html = Markdown.fromGithubHtml(gh, fDirRaw,
+                            fRootRaw, dirBlob, rootBlob);
+                    how = "rendered by GitHub";
+                } catch (Exception e) {
+                    html = Markdown.toHtml(text, fDirRaw, fRootRaw,
+                            dirBlob, rootBlob);
+                    how = "GitHub unreachable (" + e.getMessage()
+                            + ") — rendered locally";
+                }
+                final String page = html;
+                final String note = how;
+                runOnUiThread(() -> {
+                    rBtn.setEnabled(true);
+                    if (rendered || isFinishing()) return;
+                    renderView = makeRenderView(fDirRaw, page);
+                    swapToRender(rawFace, rBtn, name, note);
+                });
+            }).start();
         });
         contentBox.addView(rBtn);
+    }
+
+    private void swapToRender(View rawFace, Button rBtn, String name,
+            String how) {
+        int idx = contentBox.indexOfChild(rawFace);
+        if (idx < 0) return;
+        contentBox.removeView(rawFace);
+        // Height follows the content, so the whole file shows and
+        // the page's own scroll does the scrolling.
+        contentBox.addView(renderView, idx,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+        rendered = true;
+        rBtn.setText("Raw");
+        witness(name + " — " + how + " — Raw returns the code face");
+    }
+
+    // The render face: script off, no file or content access.
+    // Links open in the browser; in-page anchors stay in the page.
+    // Pictures from raw.githubusercontent.com ride the token, so a
+    // private repo's README shows its own images.
+    private WebView makeRenderView(final String base,
+            String page) {
+        WebView wv = new WebView(this);
+        WebSettings st = wv.getSettings();
+        st.setJavaScriptEnabled(false);
+        st.setAllowFileAccess(false);
+        st.setAllowContentAccess(false);
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view,
+                    WebResourceRequest req) {
+                String u = req.getUrl().toString();
+                if (u.startsWith(base + "#")) return false;
+                String sch = req.getUrl().getScheme();
+                if ("http".equals(sch) || "https".equals(sch)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                req.getUrl()));
+                    } catch (Exception ignored) {
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                String tok = Api.token(FileActivity.this);
+                if (tok.isEmpty() || !"https".equals(u.getScheme())
+                        || !"raw.githubusercontent.com"
+                                .equals(u.getHost())) {
+                    return null;
+                }
+                try {
+                    HttpURLConnection c = (HttpURLConnection)
+                            new URL(u.toString()).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    c.setRequestProperty("Authorization",
+                            "Bearer " + tok);
+                    c.setRequestProperty("User-Agent",
+                            "RepoBoard/1.0");
+                    if (c.getResponseCode() != 200) return null;
+                    String ct = c.getContentType();
+                    if (ct == null) ct = "application/octet-stream";
+                    int semi = ct.indexOf(';');
+                    if (semi > 0) ct = ct.substring(0, semi).trim();
+                    return new WebResourceResponse(ct, null,
+                            c.getInputStream());
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        });
+        wv.loadDataWithBaseURL(base, page, "text/html", "UTF-8",
+                null);
+        return wv;
     }
 
     private static boolean isZipName(String name) {

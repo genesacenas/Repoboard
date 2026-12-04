@@ -29,6 +29,15 @@ direct face.
   with a README and a main branch, ready for every door. This
   repository itself was created by RepoBoard through this door.
 
+- **Render.** A Markdown file can be shown rendered. RepoBoard asks
+  GitHub itself for the HTML, so the page matches github.com
+  (task lists, alerts, emoji, code highlighting); relative images
+  and links are resolved, and private-repo images load with your
+  token. If GitHub can't be reached, a local CommonMark renderer
+  takes over.
+- **Install builds.** Download the newest Actions artifact or
+  release APK of a repo and hand it to the system installer.
+
 ## The token
 
 Yours, and only yours. A fine-grained personal access token,
@@ -43,12 +52,16 @@ a door names its need:
 
 ## Facts
 
-- Package `com.bainamigo.repoboard`, version 1.4.0
-- Pure Android framework, Java, no third-party libraries
+- Package `com.bainamigo.repoboard`, version 1.9.1 (the version
+  lives in `AndroidManifest.xml`; the build script reads it)
+- Pure Android framework, Java; the only libraries are the
+  commonmark jars in `libs/` (local Markdown fallback)
 - Built by hand on the command line (aapt2, javac, d8,
   zipalign, apksigner) — no IDE, no Gradle
-- minSdk 29, targetSdk 34, about 37 KB
-- Permissions: INTERNET and ACCESS_NETWORK_STATE, nothing else
+- minSdk 29, targetSdk 34, about 0.2 MB with the commonmark jars
+- Permissions: INTERNET, ACCESS_NETWORK_STATE and
+  REQUEST_INSTALL_PACKAGES (installing APKs you download from
+  your own repos), nothing else
 - Status: in evaluation on the builder's phone, where it
   replaced the official GitHub app on 2026-11-27
 

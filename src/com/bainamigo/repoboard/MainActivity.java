@@ -191,9 +191,17 @@ public class MainActivity extends Activity {
                 JSONObject me = new JSONObject(
                         Api.get(this, "/user"));
                 final String who = me.optString("login", "");
-                String body = Api.get(this,
-                        "/user/repos?per_page=100&sort=updated");
-                JSONArray arr = new JSONArray(body);
+                // Every page, not just the first 100 (cap: 1000).
+                JSONArray arr = new JSONArray();
+                for (int pg = 1; pg <= 10; pg++) {
+                    JSONArray one = new JSONArray(Api.get(this,
+                            "/user/repos?per_page=100&sort=updated"
+                                    + "&page=" + pg));
+                    for (int k = 0; k < one.length(); k++) {
+                        arr.put(one.get(k));
+                    }
+                    if (one.length() < 100) break;
+                }
                 final List<Repo> found = new ArrayList<>();
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject o = arr.getJSONObject(i);
