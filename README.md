@@ -40,6 +40,12 @@ direct face.
   reached, a local CommonMark renderer takes over for Markdown.
 - **Install builds.** Download the newest Actions artifact or
   release APK of a repo and hand it to the system installer.
+- **Share APK link.** Sends a link, never the file: Messenger and
+  Gmail refuse APK attachments. The shelf lists the repo's published
+  releases that carry an APK; pick one, then send the download link,
+  the release page, or both, or copy the link. Build artifacts cannot
+  be shared this way (GitHub asks every downloader to sign in), and a
+  private repo's link opens only for people with access to it.
 
 ## The token
 

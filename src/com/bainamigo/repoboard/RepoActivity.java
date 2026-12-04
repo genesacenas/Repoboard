@@ -1,6 +1,7 @@
 package com.bainamigo.repoboard;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Color;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -31,6 +32,7 @@ public class RepoActivity extends Activity {
     private TextView witnessView;
     private TextView buildView;
     private LinearLayout contentBox;
+    private volatile boolean repoPrivate = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -106,9 +108,6 @@ public class RepoActivity extends Activity {
         Button apkBtn = Theme.button(this, "Download APK");
         apkBtn.setOnClickListener(v -> doDownloadApk());
         root.addView(apkBtn);
-        Button releasesBtn = Theme.button(this, "Releases");
-        releasesBtn.setOnClickListener(v -> loadReleases());
-        root.addView(releasesBtn);
         Button cloneBtn = Theme.button(this, "Clone command");
         cloneBtn.setOnClickListener(v -> copyCloneCommand());
         root.addView(cloneBtn);
@@ -116,7 +115,7 @@ public class RepoActivity extends Activity {
                 "Share repository");
         shareRepoBtn.setOnClickListener(v -> shareRepository());
         root.addView(shareRepoBtn);
-        Button shareApkBtn = Theme.button(this, "Share APK");
+        Button shareApkBtn = Theme.button(this, "Share APK link");
         shareApkBtn.setOnClickListener(v -> doShareApk());
         root.addView(shareApkBtn);
 
@@ -165,45 +164,155 @@ public class RepoActivity extends Activity {
         witness("share sheet opened - the repo link travels");
     }
 
-    // Share APK walks the same shelf as Download APK;
-    // the tap downloads the chosen build and hands the
-    // file itself to the share sheet instead of the
-    // installer.
+    // Share APK sends a LINK, never the file. Messenger and Gmail
+    // refuse APK attachments, and a build artifact cannot be a link
+    // (GitHub asks every downloader to sign in), so the shelf here
+    // is the repo's published releases. Nothing is downloaded: the
+    // tap on a release opens the choice of what to send, and the
+    // share sheet receives plain text.
     private void doShareApk() {
-        final String owner = fullName.contains("/") ? fullName.substring(0, fullName.indexOf('/')) : fullName;
-        final String repo = fullName.contains("/") ? fullName.substring(fullName.indexOf('/') + 1) : fullName;
-        final ApkDownloader d = new ApkDownloader(this, Api.token(this));
-        witness("asking for the build shelf\u2026");
-        d.listArtifacts(owner, repo, new ApkDownloader.ListCallback() {
-            public void onArtifacts(List<ApkDownloader.Artifact> list) {
-                showArtifactShelf(owner, repo, d, list,
-                        shareCallbacks(), true);
+        final String owner = fullName.contains("/")
+                ? fullName.substring(0, fullName.indexOf('/'))
+                : fullName;
+        final String repo = fullName.contains("/")
+                ? fullName.substring(fullName.indexOf('/') + 1)
+                : fullName;
+        final ApkDownloader d = new ApkDownloader(this,
+                Api.token(this));
+        witness("asking for released APKs\u2026");
+        d.listReleases(owner, repo, new ApkDownloader.ReleaseCallback() {
+            public void onReleases(List<ApkDownloader.Release> list) {
+                showReleaseShelf(list);
             }
             public void onError(String m) {
-                witness("no artifact shelf (" + m + "), trying latest release\u2026");
-                releaseChain(owner, repo, d, shareCallbacks());
+                witness("could not read the releases: " + m);
             }
         });
     }
 
-    private ApkDownloader.Callback shareCallbacks() {
-        return new ApkDownloader.Callback() {
-            public void onStatus(String m) { witness(m); }
-            public void onDone(android.net.Uri apk) {
-                witness("downloaded, opening the share sheet");
-                Intent send = new Intent(Intent.ACTION_SEND);
-                send.setType(
-                        "application/vnd.android.package-archive");
-                send.putExtra(Intent.EXTRA_STREAM, apk);
-                send.addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(Intent.createChooser(send,
-                        "Share APK"));
-            }
-            public void onError(String e) {
-                witness("download failed: " + e);
-            }
-        };
+    private void showReleaseShelf(
+            final List<ApkDownloader.Release> list) {
+        contentBox.removeAllViews();
+        if (list.isEmpty()) {
+            contentBox.addView(Ui.text(this,
+                    "No release with an APK yet.", 14, true, Ui.INK));
+            contentBox.addView(Ui.text(this,
+                    "A link can only point at a published release."
+                            + " Build artifacts need a GitHub sign-in,"
+                            + " so they cannot travel as links. Tag a"
+                            + " release and the workflow publishes the"
+                            + " APK:\n\ngit tag v1.0.0\n"
+                            + "git push origin v1.0.0",
+                    13, false, Ui.SUB));
+            witness("no released APK to link");
+            return;
+        }
+        contentBox.addView(Ui.text(this,
+                "Released APKs \u2014 newest first. Tap one to share"
+                        + " its link."
+                        + (repoPrivate
+                                ? " This repo is private: the link"
+                                        + " opens only for people who"
+                                        + " are signed in to GitHub"
+                                        + " with access to it."
+                                : ""),
+                13, false, Ui.SUB));
+        contentBox.addView(Ui.divider(this));
+        for (final ApkDownloader.Release r : list) {
+            ApkDownloader.ApkAsset first = r.apks.get(0);
+            String title = r.tag
+                    + (!r.title.isEmpty() && !r.title.equals(r.tag)
+                            ? " \u2014 " + r.title : "")
+                    + (r.prerelease ? " (pre-release)" : "");
+            String sub = Ui.day(r.publishedAt) + " \u00b7 "
+                    + first.name + " \u00b7 "
+                    + (first.sizeBytes / 1024) + " KB"
+                    + (r.apks.size() > 1
+                            ? " \u00b7 +" + (r.apks.size() - 1)
+                                    + " more APK"
+                                    + (r.apks.size() > 2 ? "s" : "")
+                            : "");
+            contentBox.addView(Ui.row(this, title, sub,
+                    v -> pickAsset(r)));
+            contentBox.addView(Ui.divider(this));
+        }
+        witness("releases in \u2014 " + list.size()
+                + " with an APK");
+    }
+
+    // A release with several APKs asks which one; with one, it
+    // goes straight to the choice of what to send.
+    private void pickAsset(final ApkDownloader.Release r) {
+        if (r.apks.size() == 1) {
+            shareChoices(r, r.apks.get(0));
+            return;
+        }
+        final String[] names = new String[r.apks.size()];
+        for (int i = 0; i < names.length; i++) {
+            ApkDownloader.ApkAsset a = r.apks.get(i);
+            names[i] = a.name + "  (" + (a.sizeBytes / 1024) + " KB)";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Which APK of " + r.tag + "?")
+                .setItems(names, (dlg, which) ->
+                        shareChoices(r, r.apks.get(which)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void shareChoices(final ApkDownloader.Release r,
+            final ApkDownloader.ApkAsset apk) {
+        final String repoName = fullName.contains("/")
+                ? fullName.substring(fullName.indexOf('/') + 1)
+                : fullName;
+        final String label = repoName + " " + r.tag;
+        final String[] items = {
+                "Download link + release page",
+                "Download link only",
+                "Release page only",
+                "Copy download link"};
+        new AlertDialog.Builder(this)
+                .setTitle("Share " + label)
+                .setItems(items, (dlg, which) -> {
+                    if (which == 3) {
+                        copyText("APK link", apk.url);
+                        witness("download link copied \u2014 paste it"
+                                + " in any message");
+                        return;
+                    }
+                    String text;
+                    if (which == 0) {
+                        text = label + " (APK, "
+                                + (apk.sizeBytes / 1024) + " KB)\n"
+                                + "Download: " + apk.url + "\n"
+                                + "Release page: " + r.pageUrl;
+                    } else if (which == 1) {
+                        text = label + " APK: " + apk.url;
+                    } else {
+                        text = label + " release page: " + r.pageUrl;
+                    }
+                    sendText(label, text);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void sendText(String subject, String text) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, subject);
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(send, "Share APK link"));
+        witness("share sheet opened \u2014 the link travels, not the"
+                + " file");
+    }
+
+    private void copyText(String label, String text) {
+        ClipboardManager cm = (ClipboardManager)
+                getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+        }
     }
 
     private void loadFacts() {
@@ -212,6 +321,7 @@ public class RepoActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(Api.get(this,
                         "/repos/" + fullName));
+                repoPrivate = o.optBoolean("private", false);
                 String desc = o.optString("description", "");
                 if ("null".equals(desc)) desc = "";
                 String lang = o.optString("language", "");
@@ -353,7 +463,7 @@ public class RepoActivity extends Activity {
         d.listArtifacts(owner, repo, new ApkDownloader.ListCallback() {
             public void onArtifacts(List<ApkDownloader.Artifact> list) {
                 showArtifactShelf(owner, repo, d, list,
-                        apkCallbacks(d), false);
+                        apkCallbacks(d));
             }
             public void onError(String m) {
                 witness("no artifact shelf (" + m + "), trying latest release…");
@@ -370,8 +480,7 @@ public class RepoActivity extends Activity {
     private void showArtifactShelf(final String owner,
             final String repo, final ApkDownloader d,
             List<ApkDownloader.Artifact> list,
-            final ApkDownloader.Callback cb,
-            final boolean share) {
+            final ApkDownloader.Callback cb) {
         contentBox.removeAllViews();
         if (list.isEmpty()) {
             contentBox.addView(Ui.text(this,
@@ -381,10 +490,7 @@ public class RepoActivity extends Activity {
         } else {
             contentBox.addView(Ui.text(this,
                     "Build artifacts — newest first. Tap one"
-                            + (share
-                                    ? " to download and share"
-                                            + " that build."
-                                    : " to download that build."),
+                            + " to download that build.",
                     13, false, Ui.SUB));
             contentBox.addView(Ui.divider(this));
             for (final ApkDownloader.Artifact a : list) {
@@ -474,116 +580,6 @@ public class RepoActivity extends Activity {
                 final String msg = e.getMessage();
                 runOnUiThread(() -> witness("export refused: "
                         + msg));
-            }
-        }).start();
-    }
-
-    // The releases face: every published release with
-    // its tag, its date, and what rides it. A tap on a
-    // release shares that release's APK link - the
-    // direct download address - so any stop on the
-    // release road can be handed onward, not only the
-    // latest. A release with no APK aboard says so at
-    // the tap.
-    private void loadReleases() {
-        witness("asking for releases…");
-        contentBox.removeAllViews();
-        new Thread(() -> {
-            try {
-                JSONArray arr = new JSONArray(Api.get(this,
-                        "/repos/" + fullName
-                                + "/releases?per_page=30"));
-                runOnUiThread(() -> {
-                    contentBox.removeAllViews();
-                    if (arr.length() == 0) {
-                        contentBox.addView(Ui.text(this,
-                                "No releases yet. Tag one in"
-                                        + " Termux and it"
-                                        + " stands here.",
-                                13, false, Ui.SUB));
-                        witness("no releases on record");
-                        return;
-                    }
-                    contentBox.addView(Ui.text(this,
-                            "Releases — newest first. Tap one"
-                                    + " to share its APK link.",
-                            13, false, Ui.SUB));
-                    contentBox.addView(Ui.divider(this));
-                    for (int i = 0; i < arr.length(); i++) {
-                        final JSONObject r =
-                                arr.optJSONObject(i);
-                        if (r == null) continue;
-                        String tag = r.optString("tag_name", "");
-                        String name = r.optString("name", "");
-                        if (name.isEmpty()
-                                || "null".equals(name)) {
-                            name = tag;
-                        }
-                        String apkUrl = "";
-                        String assetsLine = "";
-                        JSONArray assets =
-                                r.optJSONArray("assets");
-                        if (assets != null) {
-                            for (int j = 0;
-                                    j < assets.length(); j++) {
-                                JSONObject a =
-                                        assets.optJSONObject(j);
-                                if (a == null) continue;
-                                String an = a.optString(
-                                        "name", "");
-                                if (!assetsLine.isEmpty()) {
-                                    assetsLine += ", ";
-                                }
-                                assetsLine += an + " ("
-                                        + (a.optLong("size", 0)
-                                                / 1024)
-                                        + " KB)";
-                                if (apkUrl.isEmpty()
-                                        && an.toLowerCase(Locale.US)
-                                                .endsWith(".apk")) {
-                                    apkUrl = a.optString(
-                                            "browser_download_url",
-                                            "");
-                                }
-                            }
-                        }
-                        final String link = apkUrl;
-                        final String ftag = tag;
-                        String sub = tag
-                                + (r.optBoolean("draft")
-                                        ? " · DRAFT" : "")
-                                + (r.optBoolean("prerelease")
-                                        ? " · PRE" : "")
-                                + " · " + Ui.day(r.optString(
-                                        "published_at", ""))
-                                + (assetsLine.isEmpty()
-                                        ? " · no assets"
-                                        : " · " + assetsLine);
-                        contentBox.addView(Ui.row(this, name, sub,
-                                v -> {
-                            if (link.isEmpty()) {
-                                witness(ftag + " carries no APK"
-                                        + " - nothing to link");
-                                return;
-                            }
-                            Intent send = new Intent(
-                                    Intent.ACTION_SEND);
-                            send.setType("text/plain");
-                            send.putExtra(Intent.EXTRA_TEXT,
-                                    link);
-                            startActivity(Intent.createChooser(
-                                    send, "Share APK link"));
-                            witness("apk link shared - " + ftag
-                                    + " downloads directly");
-                        }));
-                        contentBox.addView(Ui.divider(this));
-                    }
-                    witness("releases in — " + arr.length());
-                });
-            } catch (Exception e) {
-                final String m = String.valueOf(e.getMessage());
-                runOnUiThread(() -> witness(
-                        "releases failed: " + m));
             }
         }).start();
     }

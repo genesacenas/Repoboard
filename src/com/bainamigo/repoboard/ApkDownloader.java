@@ -20,6 +20,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -54,6 +55,29 @@ public class ApkDownloader {
         public boolean expired;
         public String zipUrl = "";
         public String sha = "";
+    }
+
+    /** One APK attached to a release. url is the public download address. */
+    public static class ApkAsset {
+        public String name = "";
+        public long sizeBytes;
+        public String url = "";
+        public int downloads;
+    }
+
+    /** One published release that carries at least one APK. */
+    public static class Release {
+        public String tag = "";
+        public String title = "";
+        public String pageUrl = "";
+        public String publishedAt = "";
+        public boolean prerelease;
+        public List<ApkAsset> apks = new ArrayList<ApkAsset>();
+    }
+
+    public interface ReleaseCallback {
+        void onReleases(List<Release> releases);   // main thread
+        void onError(String message);              // main thread
     }
 
     private static final String API = "https://api.github.com";
@@ -153,6 +177,57 @@ public class ApkDownloader {
                 } catch (Exception ex) {
                     final String m = ex.getMessage();
                     ui.post(new Runnable() { @Override public void run() { cb.onError(m == null ? "Artifact list failed" : m); } });
+                }
+            }
+        }).start();
+    }
+
+    /**
+     * The repo's published releases that carry an APK, newest first: the
+     * shelf to pick a SHARE LINK from. Nothing is downloaded. Only release
+     * assets can travel as links; build artifacts need a GitHub sign-in.
+     */
+    public void listReleases(final String owner, final String repo,
+                             final ReleaseCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    String json = getText(API + "/repos/" + owner + "/" + repo
+                            + "/releases?per_page=20", true);
+                    JSONArray arr = new JSONArray(json);
+                    final List<Release> out = new ArrayList<Release>();
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject r = arr.getJSONObject(i);
+                        if (r.optBoolean("draft", false)) continue;
+                        Release x = new Release();
+                        x.tag = r.optString("tag_name", "");
+                        x.title = r.optString("name", "");
+                        if ("null".equals(x.title)) x.title = "";
+                        x.pageUrl = r.optString("html_url", "");
+                        x.publishedAt = r.optString("published_at", "");
+                        x.prerelease = r.optBoolean("prerelease", false);
+                        JSONArray assets = r.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int j = 0; j < assets.length(); j++) {
+                                JSONObject a = assets.getJSONObject(j);
+                                String n = a.optString("name", "");
+                                String u = a.optString("browser_download_url", "");
+                                if (u.length() == 0) continue;
+                                if (!n.toLowerCase(Locale.US).endsWith(".apk")) continue;
+                                ApkAsset t = new ApkAsset();
+                                t.name = n;
+                                t.url = u;
+                                t.sizeBytes = a.optLong("size", 0);
+                                t.downloads = a.optInt("download_count", 0);
+                                x.apks.add(t);
+                            }
+                        }
+                        if (!x.apks.isEmpty()) out.add(x);
+                    }
+                    ui.post(new Runnable() { @Override public void run() { cb.onReleases(out); } });
+                } catch (Exception ex) {
+                    final String m = ex.getMessage();
+                    ui.post(new Runnable() { @Override public void run() { cb.onError(m == null ? "Release list failed" : m); } });
                 }
             }
         }).start();
