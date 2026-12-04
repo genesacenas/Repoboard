@@ -32,6 +32,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import android.webkit.MimeTypeMap;
+import android.webkit.WebView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -88,6 +89,8 @@ public class FileActivity extends Activity {
     private String fileName;
     private boolean firstResume = true;
     private boolean importBusy = false;
+    private WebView renderView;
+    private boolean rendered = false;
     private static final int REQ_IMPORT = 41;
 
     @Override
@@ -289,7 +292,13 @@ public class FileActivity extends Activity {
             fileSha = sha;
             fileText = decoded;
             fileName = name;
-            contentBox.addView(codeFace(decoded, name));
+            rendered = false;
+            renderView = null;
+            final View rawFace = codeFace(decoded, name);
+            if (isMarkdownName(name)) {
+                addRenderRow(rawFace, decoded, name, dlUrl);
+            }
+            contentBox.addView(rawFace);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             Button editBtn = new Button(this);
@@ -427,6 +436,71 @@ public class FileActivity extends Activity {
                         + em));
             }
         }).start();
+    }
+
+    // The render door: a Markdown file can be read dressed,
+    // the way GitHub shows it, or raw in the code face — the
+    // reader's choice, one tap each way. Conversion happens
+    // on the phone (Markdown.java, no library); the page's
+    // pictures resolve against the raw folder the file was
+    // read from, its links against the same folder's web face.
+    private static boolean isMarkdownName(String name) {
+        if (name == null) return false;
+        String n = name.toLowerCase(Locale.US);
+        return n.endsWith(".md") || n.endsWith(".markdown");
+    }
+
+    private static String dirOf(String p) {
+        if (p == null) return "";
+        int s = p.lastIndexOf('/');
+        return s >= 0 ? p.substring(0, s + 1) : "";
+    }
+
+    private void addRenderRow(final View rawFace,
+            final String text, final String name,
+            final String dlUrl) {
+        final Button rBtn = new Button(this);
+        rBtn.setText("Render");
+        rBtn.setOnClickListener(v -> {
+            if (!rendered) {
+                if (renderView == null) {
+                    renderView = new WebView(this);
+                    renderView.getSettings()
+                            .setJavaScriptEnabled(false);
+                    String base = "";
+                    if (dlUrl != null) {
+                        int sl = dlUrl.lastIndexOf('/');
+                        if (sl > 0) {
+                            base = dlUrl.substring(0, sl + 1);
+                        }
+                    }
+                    String html = Markdown.toHtml(text, base,
+                            "https://github.com/" + fullName
+                                    + "/blob/HEAD/" + dirOf(path));
+                    renderView.loadDataWithBaseURL(base, html,
+                            "text/html", "UTF-8", null);
+                }
+                int idx = contentBox.indexOfChild(rawFace);
+                contentBox.removeView(rawFace);
+                contentBox.addView(renderView, idx,
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams
+                                        .MATCH_PARENT,
+                                Ui.dp(this, 520)));
+                rendered = true;
+                rBtn.setText("Raw");
+                witness("rendered " + name
+                        + " \u2014 Raw returns the code face");
+            } else {
+                int idx = contentBox.indexOfChild(renderView);
+                contentBox.removeView(renderView);
+                contentBox.addView(rawFace, idx);
+                rendered = false;
+                rBtn.setText("Render");
+                witness("reading " + name + " raw");
+            }
+        });
+        contentBox.addView(rBtn);
     }
 
     private static boolean isZipName(String name) {
