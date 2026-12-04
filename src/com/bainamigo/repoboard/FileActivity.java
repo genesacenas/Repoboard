@@ -450,10 +450,30 @@ public class FileActivity extends Activity {
     // on the phone (Markdown.java, no library); the page's
     // pictures resolve against the raw folder the file was
     // read from, its links against the same folder's web face.
+    // Markup GitHub itself renders (Markdown, reStructuredText,
+    // AsciiDoc, Org, Textile, Creole, MediaWiki, POD, RDoc) plus
+    // plain HTML pages, which are shown as written.
     private static boolean isMarkdownName(String name) {
-        if (name == null) return false;
+        return markupKind(name) != null;
+    }
+
+    private static String markupKind(String name) {
+        if (name == null) return null;
         String n = name.toLowerCase(Locale.US);
-        return n.endsWith(".md") || n.endsWith(".markdown");
+        if (n.endsWith(".md") || n.endsWith(".markdown")
+                || n.endsWith(".mdown") || n.endsWith(".mkd")) {
+            return "md";
+        }
+        if (n.endsWith(".html") || n.endsWith(".htm")) return "html";
+        if (n.endsWith(".rst") || n.endsWith(".adoc")
+                || n.endsWith(".asciidoc") || n.endsWith(".asc")
+                || n.endsWith(".org") || n.endsWith(".textile")
+                || n.endsWith(".creole") || n.endsWith(".mediawiki")
+                || n.endsWith(".wiki") || n.endsWith(".pod")
+                || n.endsWith(".rdoc")) {
+            return "other";
+        }
+        return null;
     }
 
     private static String dirOf(String p) {
@@ -512,19 +532,36 @@ public class FileActivity extends Activity {
             final String dirBlob = rootBlob + dir;
             final String fileUrl = "/repos/" + fullName + "/contents/"
                     + Api.encPath(path);
+            final String kind = markupKind(name);
             new Thread(() -> {
                 String html;
                 String how;
-                try {
-                    String gh = Api.getHtml(this, fileUrl);
-                    html = Markdown.fromGithubHtml(gh, fDirRaw,
-                            fRootRaw, dirBlob, rootBlob);
-                    how = "rendered by GitHub";
-                } catch (Exception e) {
-                    html = Markdown.toHtml(text, fDirRaw, fRootRaw,
+                if ("html".equals(kind)) {
+                    // A web page: shown as written, addresses fixed.
+                    html = Markdown.htmlPage(text, fDirRaw, fRootRaw,
                             dirBlob, rootBlob);
-                    how = "GitHub unreachable (" + e.getMessage()
-                            + ") — rendered locally";
+                    how = "HTML page, script off";
+                } else {
+                    try {
+                        String gh = Api.getHtml(this, fileUrl);
+                        html = Markdown.fromGithubHtml(gh, fDirRaw,
+                                fRootRaw, dirBlob, rootBlob);
+                        how = "rendered by GitHub";
+                    } catch (Exception e) {
+                        if ("md".equals(kind)) {
+                            html = Markdown.toHtml(text, fDirRaw,
+                                    fRootRaw, dirBlob, rootBlob);
+                            how = "GitHub unreachable ("
+                                    + e.getMessage()
+                                    + ") — rendered locally";
+                        } else {
+                            html = Markdown.plain(text);
+                            how = "GitHub unreachable ("
+                                    + e.getMessage() + ") — "
+                                    + "this markup needs GitHub; "
+                                    + "showing plain text";
+                        }
+                    }
                 }
                 final String page = html;
                 final String note = how;

@@ -56,6 +56,23 @@ public class Markdown {
         return page(repair(body, dirRaw, rootRaw, dirBlob, rootBlob));
     }
 
+    /** An HTML file shown as written (script is off in the view),
+     *  with relative addresses repaired. */
+    public static String htmlPage(String htmlText, String dirRaw,
+            String rootRaw, String dirBlob, String rootBlob) {
+        return page(repair(htmlText == null ? "" : htmlText, dirRaw,
+                rootRaw, dirBlob, rootBlob));
+    }
+
+    /** Last resort for markup only GitHub can render. */
+    public static String plain(String text) {
+        String t = text == null ? "" : text;
+        t = t.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;");
+        return page("<pre style=\"white-space:pre-wrap\">" + t
+                + "</pre>");
+    }
+
     // ---------- address repair ----------
 
     private static final Pattern ATTR = Pattern.compile(
