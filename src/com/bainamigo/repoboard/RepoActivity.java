@@ -59,8 +59,7 @@ public class RepoActivity extends Activity {
 
         LinearLayout doors = new LinearLayout(this);
         doors.setOrientation(LinearLayout.HORIZONTAL);
-        Button filesBtn = new Button(this);
-        filesBtn.setText("Files");
+        Button filesBtn = Theme.button(this, "Files");
         filesBtn.setOnClickListener(v -> {
             Intent in = new Intent(this, FileActivity.class);
             in.putExtra("full_name", fullName);
@@ -69,18 +68,15 @@ public class RepoActivity extends Activity {
         });
         doors.addView(filesBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button commitsBtn = new Button(this);
-        commitsBtn.setText("Commits");
+        Button commitsBtn = Theme.button(this, "Commits");
         commitsBtn.setOnClickListener(v -> loadCommits());
         doors.addView(commitsBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button branchesBtn = new Button(this);
-        branchesBtn.setText("Branches");
+        Button branchesBtn = Theme.button(this, "Branches");
         branchesBtn.setOnClickListener(v -> loadBranches());
         doors.addView(branchesBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button issuesBtn = new Button(this);
-        issuesBtn.setText("Issues");
+        Button issuesBtn = Theme.button(this, "Issues");
         issuesBtn.setOnClickListener(v -> loadIssues());
         doors.addView(issuesBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -101,12 +97,10 @@ public class RepoActivity extends Activity {
 
         // Door 3 (v1.3.0): the whole repo as a zip, streamed
         // into Downloads — the export road.
-        Button exportBtn = new Button(this);
-        exportBtn.setText("Export repo (.zip)");
+        Button exportBtn = Theme.button(this, "Export repo (.zip)");
         exportBtn.setOnClickListener(v -> doExport());
         root.addView(exportBtn);
-        Button apkBtn = new Button(this);
-        apkBtn.setText("Download APK");
+        Button apkBtn = Theme.button(this, "Download APK");
         apkBtn.setOnClickListener(v -> doDownloadApk());
         root.addView(apkBtn);
 

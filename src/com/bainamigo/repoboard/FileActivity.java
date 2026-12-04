@@ -201,13 +201,11 @@ public class FileActivity extends Activity {
             }
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            Button newBtn = new Button(this);
-            newBtn.setText("New file here");
+            Button newBtn = Theme.button(this, "New file here");
             newBtn.setOnClickListener(v -> openCreator());
             row.addView(newBtn, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            Button impBtn = new Button(this);
-            impBtn.setText("Import a file");
+            Button impBtn = Theme.button(this, "Import a file");
             impBtn.setOnClickListener(v -> startImport());
             row.addView(impBtn, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -311,13 +309,11 @@ public class FileActivity extends Activity {
             contentBox.addView(occupant);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            Button editBtn = new Button(this);
-            editBtn.setText("Edit this file");
+            Button editBtn = Theme.button(this, "Edit this file");
             editBtn.setOnClickListener(v -> openEditor());
             row.addView(editBtn, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            Button dlBtn = new Button(this);
-            dlBtn.setText("Download");
+            Button dlBtn = Theme.button(this, "Download");
             dlBtn.setOnClickListener(v -> doDownload(dlUrl, name));
             row.addView(dlBtn, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -387,8 +383,7 @@ public class FileActivity extends Activity {
 
     private void addViewPhotoButton(final String name,
             final String dlUrl) {
-        Button vBtn = new Button(this);
-        vBtn.setText("View photo");
+        Button vBtn = Theme.button(this, "View photo");
         vBtn.setOnClickListener(v -> viewPhoto(name, dlUrl));
         contentBox.addView(vBtn);
     }
@@ -421,8 +416,7 @@ public class FileActivity extends Activity {
 
     private void addDownloadButton(final String name,
             final String dlUrl) {
-        Button dlBtn = new Button(this);
-        dlBtn.setText("Download");
+        Button dlBtn = Theme.button(this, "Download");
         dlBtn.setOnClickListener(v -> doDownload(dlUrl, name));
         contentBox.addView(dlBtn);
     }
@@ -489,8 +483,7 @@ public class FileActivity extends Activity {
     private View addRenderRow(final View rawFace,
             final String text, final String name,
             final String dlUrl) {
-        final Button rBtn = new Button(this);
-        rBtn.setText("Render");
+        final Button rBtn = Theme.button(this, "Render");
         // The face the file opens with: a quiet line, not
         // the raw text. The dressed page takes its place
         // when the render lands, so the raw face is never
@@ -700,8 +693,7 @@ public class FileActivity extends Activity {
 
     private void addExtractButton(final String name,
             final String dlUrl) {
-        Button exBtn = new Button(this);
-        exBtn.setText("Extract…");
+        Button exBtn = Theme.button(this, "Extract…");
         exBtn.setOnClickListener(v -> confirmExtract(dlUrl, name));
         contentBox.addView(exBtn);
     }
@@ -952,14 +944,12 @@ public class FileActivity extends Activity {
         contentBox.addView(msgEt);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button goBtn = new Button(this);
-        goBtn.setText("Import…");
+        Button goBtn = Theme.button(this, "Import…");
         goBtn.setOnClickListener(v -> checkImportTarget(target,
                 bytes, msgEt.getText().toString()));
         row.addView(goBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button cancelBtn = new Button(this);
-        cancelBtn.setText("Cancel");
+        Button cancelBtn = Theme.button(this, "Cancel");
         cancelBtn.setOnClickListener(v -> {
             importBusy = false;
             load();
@@ -1260,15 +1250,13 @@ public class FileActivity extends Activity {
         contentBox.addView(msgEt);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button commitBtn = new Button(this);
-        commitBtn.setText("Commit…");
+        Button commitBtn = Theme.button(this, "Commit…");
         commitBtn.setOnClickListener(v -> confirmCommit(false,
                 path, bodyEt.getText().toString(),
                 msgEt.getText().toString()));
         row.addView(commitBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button cancelBtn = new Button(this);
-        cancelBtn.setText("Cancel");
+        Button cancelBtn = Theme.button(this, "Cancel");
         cancelBtn.setOnClickListener(v -> load());
         row.addView(cancelBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -1298,8 +1286,7 @@ public class FileActivity extends Activity {
         contentBox.addView(msgEt);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button createBtn = new Button(this);
-        createBtn.setText("Create…");
+        Button createBtn = Theme.button(this, "Create…");
         createBtn.setOnClickListener(v -> {
             String n = nameEt.getText().toString().trim();
             if (n.isEmpty() || n.contains("/")
@@ -1325,8 +1312,7 @@ public class FileActivity extends Activity {
         });
         row.addView(createBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button cancelBtn = new Button(this);
-        cancelBtn.setText("Cancel");
+        Button cancelBtn = Theme.button(this, "Cancel");
         cancelBtn.setOnClickListener(v -> load());
         row.addView(cancelBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
