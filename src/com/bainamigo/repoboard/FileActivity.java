@@ -301,10 +301,12 @@ public class FileActivity extends Activity {
             rendered = false;
             renderView = null;
             final View rawFace = codeFace(decoded, name);
+            View occupant = rawFace;
             if (isMarkdownName(name)) {
-                addRenderRow(rawFace, decoded, name, dlUrl);
+                occupant = addRenderRow(rawFace, decoded, name,
+                        dlUrl);
             }
-            contentBox.addView(rawFace);
+            contentBox.addView(occupant);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             Button editBtn = new Button(this);
@@ -482,11 +484,18 @@ public class FileActivity extends Activity {
         return s >= 0 ? p.substring(0, s + 1) : "";
     }
 
-    private void addRenderRow(final View rawFace,
+    private View addRenderRow(final View rawFace,
             final String text, final String name,
             final String dlUrl) {
         final Button rBtn = new Button(this);
         rBtn.setText("Render");
+        // The face the file opens with: a quiet line, not
+        // the raw text. The dressed page takes its place
+        // when the render lands, so the raw face is never
+        // flashed on the way. Raw restores the code face.
+        final TextView ph = Ui.text(this, "Rendering " + name
+                + "\u2026", 14, false, 0xFF616161);
+        ph.setPadding(16, 32, 16, 32);
         rBtn.setOnClickListener(v -> {
             if (rendered) {
                 int idx = contentBox.indexOfChild(renderView);
@@ -579,7 +588,7 @@ public class FileActivity extends Activity {
                     if (rendered || isFinishing()
                             || !name.equals(fileName)) return;
                     renderView = makeRenderView(fDirRaw, page, night);
-                    swapToRender(rawFace, rBtn, name, note);
+                    swapToRender(ph, rBtn, name, note);
                 });
             }).start();
         });
@@ -590,13 +599,14 @@ public class FileActivity extends Activity {
         rBtn.post(() -> {
             if (!isFinishing()) rBtn.performClick();
         });
+        return ph;
     }
 
-    private void swapToRender(View rawFace, Button rBtn, String name,
-            String how) {
-        int idx = contentBox.indexOfChild(rawFace);
+    private void swapToRender(View occupant, Button rBtn,
+            String name, String how) {
+        int idx = contentBox.indexOfChild(occupant);
         if (idx < 0) return;
-        contentBox.removeView(rawFace);
+        contentBox.removeView(occupant);
         // Height follows the content, so the whole file shows and
         // the page's own scroll does the scrolling.
         contentBox.addView(renderView, idx,
