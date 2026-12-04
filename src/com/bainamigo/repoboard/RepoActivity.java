@@ -106,6 +106,9 @@ public class RepoActivity extends Activity {
         Button apkBtn = Theme.button(this, "Download APK");
         apkBtn.setOnClickListener(v -> doDownloadApk());
         root.addView(apkBtn);
+        Button releasesBtn = Theme.button(this, "Releases");
+        releasesBtn.setOnClickListener(v -> loadReleases());
+        root.addView(releasesBtn);
         Button cloneBtn = Theme.button(this, "Clone command");
         cloneBtn.setOnClickListener(v -> copyCloneCommand());
         root.addView(cloneBtn);
@@ -471,6 +474,116 @@ public class RepoActivity extends Activity {
                 final String msg = e.getMessage();
                 runOnUiThread(() -> witness("export refused: "
                         + msg));
+            }
+        }).start();
+    }
+
+    // The releases face: every published release with
+    // its tag, its date, and what rides it. A tap on a
+    // release shares that release's APK link - the
+    // direct download address - so any stop on the
+    // release road can be handed onward, not only the
+    // latest. A release with no APK aboard says so at
+    // the tap.
+    private void loadReleases() {
+        witness("asking for releases…");
+        contentBox.removeAllViews();
+        new Thread(() -> {
+            try {
+                JSONArray arr = new JSONArray(Api.get(this,
+                        "/repos/" + fullName
+                                + "/releases?per_page=30"));
+                runOnUiThread(() -> {
+                    contentBox.removeAllViews();
+                    if (arr.length() == 0) {
+                        contentBox.addView(Ui.text(this,
+                                "No releases yet. Tag one in"
+                                        + " Termux and it"
+                                        + " stands here.",
+                                13, false, Ui.SUB));
+                        witness("no releases on record");
+                        return;
+                    }
+                    contentBox.addView(Ui.text(this,
+                            "Releases — newest first. Tap one"
+                                    + " to share its APK link.",
+                            13, false, Ui.SUB));
+                    contentBox.addView(Ui.divider(this));
+                    for (int i = 0; i < arr.length(); i++) {
+                        final JSONObject r =
+                                arr.optJSONObject(i);
+                        if (r == null) continue;
+                        String tag = r.optString("tag_name", "");
+                        String name = r.optString("name", "");
+                        if (name.isEmpty()
+                                || "null".equals(name)) {
+                            name = tag;
+                        }
+                        String apkUrl = "";
+                        String assetsLine = "";
+                        JSONArray assets =
+                                r.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int j = 0;
+                                    j < assets.length(); j++) {
+                                JSONObject a =
+                                        assets.optJSONObject(j);
+                                if (a == null) continue;
+                                String an = a.optString(
+                                        "name", "");
+                                if (!assetsLine.isEmpty()) {
+                                    assetsLine += ", ";
+                                }
+                                assetsLine += an + " ("
+                                        + (a.optLong("size", 0)
+                                                / 1024)
+                                        + " KB)";
+                                if (apkUrl.isEmpty()
+                                        && an.toLowerCase(Locale.US)
+                                                .endsWith(".apk")) {
+                                    apkUrl = a.optString(
+                                            "browser_download_url",
+                                            "");
+                                }
+                            }
+                        }
+                        final String link = apkUrl;
+                        final String ftag = tag;
+                        String sub = tag
+                                + (r.optBoolean("draft")
+                                        ? " · DRAFT" : "")
+                                + (r.optBoolean("prerelease")
+                                        ? " · PRE" : "")
+                                + " · " + Ui.day(r.optString(
+                                        "published_at", ""))
+                                + (assetsLine.isEmpty()
+                                        ? " · no assets"
+                                        : " · " + assetsLine);
+                        contentBox.addView(Ui.row(this, name, sub,
+                                v -> {
+                            if (link.isEmpty()) {
+                                witness(ftag + " carries no APK"
+                                        + " - nothing to link");
+                                return;
+                            }
+                            Intent send = new Intent(
+                                    Intent.ACTION_SEND);
+                            send.setType("text/plain");
+                            send.putExtra(Intent.EXTRA_TEXT,
+                                    link);
+                            startActivity(Intent.createChooser(
+                                    send, "Share APK link"));
+                            witness("apk link shared - " + ftag
+                                    + " downloads directly");
+                        }));
+                        contentBox.addView(Ui.divider(this));
+                    }
+                    witness("releases in — " + arr.length());
+                });
+            } catch (Exception e) {
+                final String m = String.valueOf(e.getMessage());
+                runOnUiThread(() -> witness(
+                        "releases failed: " + m));
             }
         }).start();
     }
