@@ -109,6 +109,13 @@ public class RepoActivity extends Activity {
         Button cloneBtn = Theme.button(this, "Clone command");
         cloneBtn.setOnClickListener(v -> copyCloneCommand());
         root.addView(cloneBtn);
+        Button shareRepoBtn = Theme.button(this,
+                "Share repository");
+        shareRepoBtn.setOnClickListener(v -> shareRepository());
+        root.addView(shareRepoBtn);
+        Button shareApkBtn = Theme.button(this, "Share APK");
+        shareApkBtn.setOnClickListener(v -> doShareApk());
+        root.addView(shareApkBtn);
 
         ScrollView scroll = new ScrollView(this);
         contentBox = new LinearLayout(this);
@@ -140,6 +147,60 @@ public class RepoActivity extends Activity {
                     "git clone", cmd));
         }
         witness("clone command copied - paste it in Termux");
+    }
+
+    // The repo's address, handed to the share sheet: one
+    // tap and the link travels by whatever app the user
+    // picks - message, mail, or post.
+    private void shareRepository() {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT,
+                "https://github.com/" + fullName);
+        startActivity(Intent.createChooser(send,
+                "Share repository"));
+        witness("share sheet opened - the repo link travels");
+    }
+
+    // Share APK walks the same shelf as Download APK;
+    // the tap downloads the chosen build and hands the
+    // file itself to the share sheet instead of the
+    // installer.
+    private void doShareApk() {
+        final String owner = fullName.contains("/") ? fullName.substring(0, fullName.indexOf('/')) : fullName;
+        final String repo = fullName.contains("/") ? fullName.substring(fullName.indexOf('/') + 1) : fullName;
+        final ApkDownloader d = new ApkDownloader(this, Api.token(this));
+        witness("asking for the build shelf\u2026");
+        d.listArtifacts(owner, repo, new ApkDownloader.ListCallback() {
+            public void onArtifacts(List<ApkDownloader.Artifact> list) {
+                showArtifactShelf(owner, repo, d, list,
+                        shareCallbacks(), true);
+            }
+            public void onError(String m) {
+                witness("no artifact shelf (" + m + "), trying latest release\u2026");
+                releaseChain(owner, repo, d, shareCallbacks());
+            }
+        });
+    }
+
+    private ApkDownloader.Callback shareCallbacks() {
+        return new ApkDownloader.Callback() {
+            public void onStatus(String m) { witness(m); }
+            public void onDone(android.net.Uri apk) {
+                witness("downloaded, opening the share sheet");
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(
+                        "application/vnd.android.package-archive");
+                send.putExtra(Intent.EXTRA_STREAM, apk);
+                send.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(send,
+                        "Share APK"));
+            }
+            public void onError(String e) {
+                witness("download failed: " + e);
+            }
+        };
     }
 
     private void loadFacts() {
@@ -288,11 +349,12 @@ public class RepoActivity extends Activity {
         witness("asking for the build shelf…");
         d.listArtifacts(owner, repo, new ApkDownloader.ListCallback() {
             public void onArtifacts(List<ApkDownloader.Artifact> list) {
-                showArtifactShelf(owner, repo, d, list);
+                showArtifactShelf(owner, repo, d, list,
+                        apkCallbacks(d), false);
             }
             public void onError(String m) {
                 witness("no artifact shelf (" + m + "), trying latest release…");
-                releaseChain(owner, repo, d);
+                releaseChain(owner, repo, d, apkCallbacks(d));
             }
         });
     }
@@ -304,7 +366,9 @@ public class RepoActivity extends Activity {
     // latest release stands at the foot of the shelf.
     private void showArtifactShelf(final String owner,
             final String repo, final ApkDownloader d,
-            List<ApkDownloader.Artifact> list) {
+            List<ApkDownloader.Artifact> list,
+            final ApkDownloader.Callback cb,
+            final boolean share) {
         contentBox.removeAllViews();
         if (list.isEmpty()) {
             contentBox.addView(Ui.text(this,
@@ -314,7 +378,10 @@ public class RepoActivity extends Activity {
         } else {
             contentBox.addView(Ui.text(this,
                     "Build artifacts — newest first. Tap one"
-                            + " to download that build.",
+                            + (share
+                                    ? " to download and share"
+                                            + " that build."
+                                    : " to download that build."),
                     13, false, Ui.SUB));
             contentBox.addView(Ui.divider(this));
             for (final ApkDownloader.Artifact a : list) {
@@ -333,7 +400,7 @@ public class RepoActivity extends Activity {
                             }
                             witness("fetching " + a.name + "…");
                             d.downloadArtifact(owner, repo, a,
-                                    apkCallbacks(d));
+                                    cb);
                         }));
                 contentBox.addView(Ui.divider(this));
             }
@@ -341,7 +408,7 @@ public class RepoActivity extends Activity {
         }
         contentBox.addView(Ui.row(this, "Latest release APK",
                 "the newest tagged release instead",
-                v -> releaseChain(owner, repo, d)));
+                v -> releaseChain(owner, repo, d, cb)));
         contentBox.addView(Ui.divider(this));
     }
 
@@ -360,8 +427,9 @@ public class RepoActivity extends Activity {
     }
 
     private void releaseChain(final String owner,
-            final String repo, final ApkDownloader d) {
-        d.downloadLatestRelease(owner, repo, apkCallbacks(d));
+            final String repo, final ApkDownloader d,
+            final ApkDownloader.Callback cb) {
+        d.downloadLatestRelease(owner, repo, cb);
     }
 
     private void doExport() {
