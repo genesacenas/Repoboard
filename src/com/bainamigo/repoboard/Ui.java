@@ -11,8 +11,9 @@ import android.widget.TextView;
  *  rows, everything visible, no decoration over function. */
 public class Ui {
 
-    public static final int INK = Color.rgb(33, 33, 33);
-    public static final int SUB = Color.rgb(97, 97, 97);
+    public static int INK = Color.rgb(33, 33, 33);
+    public static int SUB = Color.rgb(97, 97, 97);
+    public static int DIVIDER = Color.rgb(224, 224, 224);
     public static final int TEAL = Color.rgb(0, 105, 92);
 
     public static int dp(Context ctx, int v) {
@@ -24,7 +25,7 @@ public class Ui {
                                 boolean bold, int color) {
         TextView t = new TextView(ctx);
         t.setText(s);
-        t.setTextSize(sizeSp);
+        t.setTextSize(sizeSp * Theme.textScale(ctx));
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
@@ -49,7 +50,7 @@ public class Ui {
 
     public static View divider(Context ctx) {
         View v = new View(ctx);
-        v.setBackgroundColor(Color.rgb(224, 224, 224));
+        v.setBackgroundColor(DIVIDER);
         v.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1)));
         return v;

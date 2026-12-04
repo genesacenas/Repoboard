@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private LinearLayout listBox;
     private String login = "";
     private boolean creating = false;
+    private String dressedAs = "";
     private Button sortBtn;
     private int sortMode = -1;
     private final Map<String, String> buildLines =
@@ -76,6 +77,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Theme.apply(this);
+        dressedAs = Theme.signature(this);
         buildUi();
         String crash = App.getAndClearCrash(this);
         if (crash != null) {
@@ -90,11 +93,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Back from Settings in a new dress: rebuild.
+        if (!Theme.signature(this).equals(dressedAs)) {
+            recreate();
+        }
+    }
+
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(Ui.dp(this, 12), Ui.dp(this, 10),
                 Ui.dp(this, 12), Ui.dp(this, 8));
+        root.setBackgroundColor(Theme.BG);
 
         // Token row: his own credential, entered once.
         LinearLayout tokenRow = new LinearLayout(this);
@@ -107,10 +120,11 @@ public class MainActivity extends Activity {
         tokenField.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         tokenField.setTextSize(13);
+        tokenField.setTextColor(Ui.INK);
+        tokenField.setHintTextColor(Ui.SUB);
         tokenRow.addView(tokenField, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button saveBtn = new Button(this);
-        saveBtn.setText("Save");
+        Button saveBtn = Theme.button(this, "Save");
         saveBtn.setOnClickListener(v -> {
             String t = tokenField.getText().toString().trim();
             if (t.isEmpty()) {
@@ -124,8 +138,7 @@ public class MainActivity extends Activity {
             loadUserAndRepos();
         });
         tokenRow.addView(saveBtn);
-        Button loadBtn = new Button(this);
-        loadBtn.setText("Load");
+        Button loadBtn = Theme.button(this, "Load");
         loadBtn.setOnClickListener(v -> {
             if (Api.token(this).isEmpty()) {
                 witness("no token yet — paste yours above, then Save");
@@ -137,10 +150,20 @@ public class MainActivity extends Activity {
         root.addView(tokenRow);
 
         // Door 4: a new repository is born from the desk.
-        Button newRepoBtn = new Button(this);
-        newRepoBtn.setText("New repository");
+        Button newRepoBtn = Theme.button(this,
+                "New repository");
         newRepoBtn.setOnClickListener(v -> openCreator());
-        root.addView(newRepoBtn);
+        LinearLayout deskRow = new LinearLayout(this);
+        deskRow.setOrientation(LinearLayout.HORIZONTAL);
+        deskRow.addView(newRepoBtn,
+                new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1f));
+        Button settingsBtn = Theme.button(this, "Settings");
+        settingsBtn.setOnClickListener(v -> startActivity(
+                new Intent(this, SettingsActivity.class)));
+        deskRow.addView(settingsBtn);
+        root.addView(deskRow);
 
         statusView = Ui.text(this, "Repos: not loaded", 14, true,
                 Ui.INK);
@@ -153,6 +176,8 @@ public class MainActivity extends Activity {
         narrowField.setHint("Type to narrow the list");
         narrowField.setSingleLine(true);
         narrowField.setTextSize(14);
+        narrowField.setTextColor(Ui.INK);
+        narrowField.setHintTextColor(Ui.SUB);
         narrowField.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a,
@@ -175,8 +200,7 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         1f));
-        sortBtn = new Button(this);
-        sortBtn.setText(sortLabel());
+        sortBtn = Theme.button(this, sortLabel());
         sortBtn.setOnClickListener(v -> pickSort());
         narrowRow.addView(sortBtn);
         root.addView(narrowRow);
@@ -190,7 +214,7 @@ public class MainActivity extends Activity {
 
         TextView footer = Ui.text(this,
                 "Developed by Bain Amigo", 11, false,
-                Color.rgb(158, 158, 158));
+                Ui.SUB);
         footer.setGravity(android.view.Gravity.CENTER);
         root.addView(footer);
 
@@ -463,16 +487,14 @@ public class MainActivity extends Activity {
         listBox.addView(privBox);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button goBtn = new Button(this);
-        goBtn.setText("Create…");
+        Button goBtn = Theme.button(this, "Create…");
         goBtn.setOnClickListener(v -> confirmCreate(
                 nameEt.getText().toString(),
                 descEt.getText().toString(),
                 privBox.isChecked()));
         row.addView(goBtn, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button cancelBtn = new Button(this);
-        cancelBtn.setText("Cancel");
+        Button cancelBtn = Theme.button(this, "Cancel");
         cancelBtn.setOnClickListener(v -> {
             creating = false;
             renderList();
@@ -550,8 +572,8 @@ public class MainActivity extends Activity {
                                     + " — born with a README and"
                                     + " a main branch.",
                             13, false, Ui.INK));
-                    Button openBtn = new Button(this);
-                    openBtn.setText("Open it");
+                    Button openBtn = Theme.button(this,
+                            "Open it");
                     openBtn.setOnClickListener(v -> {
                         Intent in = new Intent(this,
                                 RepoActivity.class);
@@ -559,8 +581,8 @@ public class MainActivity extends Activity {
                         startActivity(in);
                     });
                     listBox.addView(openBtn);
-                    Button backBtn = new Button(this);
-                    backBtn.setText("Back to my repos");
+                    Button backBtn = Theme.button(this,
+                            "Back to my repos");
                     backBtn.setOnClickListener(
                             v -> loadUserAndRepos());
                     listBox.addView(backBtn);

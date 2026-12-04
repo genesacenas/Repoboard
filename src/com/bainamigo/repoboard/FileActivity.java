@@ -102,6 +102,7 @@ public class FileActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Theme.apply(this);
         fullName = getIntent().getStringExtra("full_name");
         if (fullName == null) fullName = "";
         path = getIntent().getStringExtra("path");
@@ -147,6 +148,7 @@ public class FileActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        root.setBackgroundColor(Theme.BG);
         setContentView(root);
     }
 
