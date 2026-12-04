@@ -46,7 +46,8 @@ direct face.
   the release page, or both, or copy the link. Build artifacts cannot
   be shared this way (GitHub asks every downloader to sign in), and a
   private repo's link opens only for people with access to it. The message carries the APK's
-  SHA-256, so the receiver can check the file matches.
+  SHA-256, so the receiver can check the file matches. Or show a QR code of the download link or the release page, for
+  someone next to you: their camera reads it and opens the link.
 
 ## The token
 

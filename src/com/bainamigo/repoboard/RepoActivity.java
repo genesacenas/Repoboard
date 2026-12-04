@@ -2,6 +2,7 @@ package com.bainamigo.repoboard;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -9,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -270,7 +272,9 @@ public class RepoActivity extends Activity {
                 "Download link + release page",
                 "Download link only",
                 "Release page only",
-                "Copy download link"};
+                "Copy download link",
+                "QR code \u2014 download link",
+                "QR code \u2014 release page"};
         Theme.dialog(this)
                 .setTitle("Share " + label)
                 .setItems(items, (dlg, which) -> {
@@ -278,6 +282,15 @@ public class RepoActivity extends Activity {
                         copyText("APK link", apk.url);
                         witness("download link copied \u2014 paste it"
                                 + " in any message");
+                        return;
+                    }
+                    if (which == 4) {
+                        showQr(label + " \u2014 download", apk.url);
+                        return;
+                    }
+                    if (which == 5) {
+                        showQr(label + " \u2014 release page",
+                                r.pageUrl);
                         return;
                     }
                     String text;
@@ -299,6 +312,63 @@ public class RepoActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    // The link as a QR code, for a friend standing next to you:
+    // their camera reads it and opens the link. Always dark on
+    // white with the quiet border the scanner needs, whatever the
+    // app's theme.
+    private void showQr(String title, String link) {
+        final Bitmap bmp;
+        try {
+            bmp = qrBitmap(link);
+        } catch (Exception e) {
+            witness("this link is too long for a QR code");
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int pad = Ui.dp(this, 16);
+        box.setPadding(pad, pad, pad, pad);
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(bmp);
+        iv.setBackgroundColor(Color.WHITE);
+        box.addView(iv, new LinearLayout.LayoutParams(
+                Ui.dp(this, 280), Ui.dp(this, 280)));
+        TextView cap = Ui.text(this, link, 12, false, Ui.SUB);
+        cap.setGravity(android.view.Gravity.CENTER);
+        cap.setPadding(0, Ui.dp(this, 10), 0, 0);
+        cap.setTextIsSelectable(true);
+        box.addView(cap);
+        Theme.dialog(this)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("Close", null)
+                .show();
+        witness("QR code shown \u2014 let the other phone's camera"
+                + " read it"
+                + (repoPrivate ? " (private repo: only people with"
+                        + " access can open it)" : ""));
+    }
+
+    private Bitmap qrBitmap(String text) {
+        QrCode qr = QrCode.encode(text);
+        int quiet = 4;
+        int n = qr.size + 2 * quiet;
+        int scale = Math.max(1, 720 / n);
+        int px = n * scale;
+        int[] pix = new int[px * px];
+        for (int y = 0; y < px; y++) {
+            for (int x = 0; x < px; x++) {
+                boolean dark = qr.get(x / scale - quiet,
+                        y / scale - quiet);
+                pix[y * px + x] = dark ? Color.BLACK : Color.WHITE;
+            }
+        }
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        b.setPixels(pix, 0, px, 0, 0, px, px);
+        return b;
     }
 
     private void sendText(String subject, String text) {
