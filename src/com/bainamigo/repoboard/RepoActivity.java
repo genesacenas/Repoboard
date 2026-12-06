@@ -128,6 +128,17 @@ public class RepoActivity extends Activity {
         Button shareApkBtn = Theme.button(this, "Share APK link");
         shareApkBtn.setOnClickListener(v -> doShareApk());
         root.addView(shareApkBtn);
+        // Secrets & Variables: the repo's Actions configuration
+        // kept from the phone - a secret is sealed here before
+        // it travels, so no web page can stick or clip it.
+        Button secretsBtn = Theme.button(this,
+                "Secrets & Variables");
+        secretsBtn.setOnClickListener(v -> {
+            Intent in = new Intent(this, SecretsActivity.class);
+            in.putExtra("full_name", fullName);
+            startActivity(in);
+        });
+        root.addView(secretsBtn);
 
         ScrollView scroll = new ScrollView(this);
         contentBox = new LinearLayout(this);

@@ -142,6 +142,73 @@ public class Api {
         return body;
     }
 
+    // The variables door (Secrets & Variables): PATCH updates a
+    // variable in place. Same posture and honest errors as put().
+    public static String patch(Context ctx, String path,
+            String json) throws Exception {
+        HttpURLConnection c = (HttpURLConnection)
+                new URL(BASE + path).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(25000);
+        c.setRequestMethod("PATCH");
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+        c.setRequestProperty("User-Agent", "RepoBoard/1.0");
+        c.setRequestProperty("Content-Type",
+                "application/json; charset=utf-8");
+        String tok = token(ctx);
+        if (!tok.isEmpty()) {
+            c.setRequestProperty("Authorization", "Bearer " + tok);
+        }
+        c.setDoOutput(true);
+        OutputStream os = c.getOutputStream();
+        os.write(json.getBytes("UTF-8"));
+        os.close();
+        int code = c.getResponseCode();
+        InputStream in = (code >= 200 && code < 300)
+                ? c.getInputStream() : c.getErrorStream();
+        String body = readAll(in);
+        if (code < 200 || code >= 300) {
+            String msg = "";
+            try {
+                msg = new JSONObject(body).optString("message", "");
+            } catch (Exception ignored) {
+            }
+            throw new Exception("HTTP " + code
+                    + (msg.isEmpty() ? "" : " — " + msg));
+        }
+        return body;
+    }
+
+    // Deleting a secret or a variable. GitHub answers 204 with
+    // no body; anything else keeps its own words, as everywhere.
+    public static void delete(Context ctx, String path)
+            throws Exception {
+        HttpURLConnection c = (HttpURLConnection)
+                new URL(BASE + path).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(25000);
+        c.setRequestMethod("DELETE");
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+        c.setRequestProperty("User-Agent", "RepoBoard/1.0");
+        String tok = token(ctx);
+        if (!tok.isEmpty()) {
+            c.setRequestProperty("Authorization", "Bearer " + tok);
+        }
+        int code = c.getResponseCode();
+        if (code < 200 || code >= 300) {
+            String body = readAll(c.getErrorStream());
+            String msg = "";
+            try {
+                msg = new JSONObject(body).optString("message", "");
+            } catch (Exception ignored) {
+            }
+            throw new Exception("HTTP " + code
+                    + (msg.isEmpty() ? "" : " — " + msg));
+        }
+    }
+
     // One road for every byte download. Redirects are followed by
     // hand so the token is dropped the moment the host changes (a
     // signed storage URL must never receive it), and a hop to

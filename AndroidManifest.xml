@@ -37,5 +37,8 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />
+        <activity
+            android:name=".SecretsActivity"
+            android:exported="false" />
     </application>
 </manifest>
