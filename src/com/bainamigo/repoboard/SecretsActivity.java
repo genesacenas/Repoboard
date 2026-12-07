@@ -42,6 +42,7 @@ public class SecretsActivity extends Activity {
     private TextView witnessView;
     private LinearLayout secretsBox;
     private LinearLayout variablesBox;
+    private Button keyScriptBtn;
     private EditText activeValueField;
 
     @Override
@@ -97,13 +98,14 @@ public class SecretsActivity extends Activity {
         newVar.setOnClickListener(v -> showVariableDialog(null, ""));
         content.addView(newVar);
 
-        Button keyScript = Theme.button(this, "Signing key script");
-        keyScript.setOnClickListener(v -> {
+        keyScriptBtn = Theme.button(this, "Signing key script");
+        keyScriptBtn.setVisibility(View.GONE);
+        keyScriptBtn.setOnClickListener(v -> {
             Intent i = new Intent(this, KeyScriptActivity.class);
             i.putExtra("full_name", fullName);
             startActivity(i);
         });
-        content.addView(keyScript);
+        content.addView(keyScriptBtn);
 
         root.setBackgroundColor(Theme.BG);
         setContentView(root);
@@ -146,6 +148,25 @@ public class SecretsActivity extends Activity {
 
     private void showSecrets(JSONArray arr) {
         secretsBox.removeAllViews();
+        // The signing key script button serves only a repo with
+        // no key yet: if KEYSTORE_B64 stands, this repo is signed
+        // and the button has no job - a second key is an accident
+        // waiting for a tap. (Bain's rule, 2026-12-07.)
+        boolean signed = false;
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && "KEYSTORE_B64".equals(
+                        o.optString("name", ""))) {
+                    signed = true;
+                    break;
+                }
+            }
+        }
+        if (keyScriptBtn != null) {
+            keyScriptBtn.setVisibility(
+                    signed ? View.GONE : View.VISIBLE);
+        }
         if (arr == null || arr.length() == 0) {
             secretsBox.addView(Ui.text(this, "No secrets yet.",
                     13, false, Ui.SUB));
