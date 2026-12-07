@@ -97,6 +97,14 @@ public class SecretsActivity extends Activity {
         newVar.setOnClickListener(v -> showVariableDialog(null, ""));
         content.addView(newVar);
 
+        Button keyScript = Theme.button(this, "Signing key script");
+        keyScript.setOnClickListener(v -> {
+            Intent i = new Intent(this, KeyScriptActivity.class);
+            i.putExtra("full_name", fullName);
+            startActivity(i);
+        });
+        content.addView(keyScript);
+
         root.setBackgroundColor(Theme.BG);
         setContentView(root);
     }

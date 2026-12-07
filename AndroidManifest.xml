@@ -40,5 +40,8 @@
         <activity
             android:name=".SecretsActivity"
             android:exported="false" />
+        <activity
+            android:name=".KeyScriptActivity"
+            android:exported="false" />
     </application>
 </manifest>
