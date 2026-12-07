@@ -99,7 +99,8 @@ public class SecretsActivity extends Activity {
         content.addView(newVar);
 
         keyScriptBtn = Theme.button(this, "Signing key script");
-        keyScriptBtn.setVisibility(View.GONE);
+        keyScriptBtn.setEnabled(false);
+        keyScriptBtn.setAlpha(0.45f);
         keyScriptBtn.setOnClickListener(v -> {
             Intent i = new Intent(this, KeyScriptActivity.class);
             i.putExtra("full_name", fullName);
@@ -164,8 +165,12 @@ public class SecretsActivity extends Activity {
             }
         }
         if (keyScriptBtn != null) {
-            keyScriptBtn.setVisibility(
-                    signed ? View.GONE : View.VISIBLE);
+            // Unselectable, not hidden (Bain's wording,
+            // 2026-12-07): the button stays on the face,
+            // dimmed and dead, when the signing secret stands -
+            // the tool is seen, and its reason is seen.
+            keyScriptBtn.setEnabled(!signed);
+            keyScriptBtn.setAlpha(signed ? 0.45f : 1.0f);
         }
         if (arr == null || arr.length() == 0) {
             secretsBox.addView(Ui.text(this, "No secrets yet.",
