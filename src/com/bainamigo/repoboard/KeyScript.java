@@ -61,7 +61,7 @@ public class KeyScript {
         s.append("\n");
         s.append("if command -v gh >/dev/null 2>&1; then\n");
         s.append("  echo \"gh found — setting secret KEYSTORE_B64 ...\"\n");
-        s.append("  if gh secret set KEYSTORE_B64 --repo \"genesacenas/").append(repo).append("\" --body-file \"$B64_FILE\"; then\n");
+        s.append("  if gh secret set KEYSTORE_B64 --repo \"genesacenas/").append(repo).append("\" < \"$B64_FILE\"; then\n");
         s.append("    echo \"Secret set.\"\n");
         if (trio) {
             s.append("    gh secret set KEYSTORE_PASS --repo \"genesacenas/").append(repo).append("\" --body android\n");
