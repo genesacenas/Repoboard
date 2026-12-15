@@ -338,7 +338,7 @@ public class SecretsActivity extends Activity {
                     String name = existing != null ? existing
                             : cleanName(nameField.getText()
                                     .toString());
-                    String value = valueField.getText().toString();
+                    String value = valueField.getText().toString().trim();
                     if (existing == null && !validName(name)) {
                         toast("Name: capitals, digits, underscore; "
                                 + "no leading digit, no GITHUB_ "
@@ -422,7 +422,7 @@ public class SecretsActivity extends Activity {
                     String name = existing != null ? existing
                             : cleanName(nameField.getText()
                                     .toString());
-                    String value = valueField.getText().toString();
+                    String value = valueField.getText().toString().trim();
                     if (existing == null && !validName(name)) {
                         toast("Name: capitals, digits, underscore; "
                                 + "no leading digit, no GITHUB_ "
